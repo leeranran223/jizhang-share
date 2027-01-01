@@ -39,22 +39,22 @@ h2{font-size:20px;line-height:1.3;margin:0}
 .sub{display:flex;flex-wrap:wrap;gap:4px 24px;margin:0 0 20px}
 .sub b{font-size:20px;margin-left:6px}
 .say{background:var(--field);color:var(--ink);border-radius:10px;padding:10px}
-.say textarea{display:block;width:100%;border:0;background:none;resize:none;min-height:76px;padding:6px;font-size:18px;line-height:1.5;outline:0}
+.say textarea{display:block;width:100%;border:0;background:none;resize:none;min-height:96px;padding:6px;font-size:18px;line-height:1.5;outline:0}
 .say:focus-within{box-shadow:0 0 0 3px #ffffff80}
 .say div{display:flex;gap:8px}
 .say #go{margin-left:auto;background:var(--red);border-color:var(--red);color:#fff;font-weight:600;padding:0 24px}
-#msg{margin:12px 0 0;min-height:25px}
+#msg{margin:12px 0 10px}#msg:empty{margin:0 0 14px}
 </style>
 <header class="top"><div class="wrap">
+  <form class="say" id="form">
+    <textarea id="say" aria-label="说一句花销" enterkeyhint="send" placeholder="点这里，用键盘话筒说，或直接打字&#10;比如：微信买奶茶 18"></textarea>
+    <div><button type="button" id="hand">手动记</button><button id="go" disabled>记上</button></div>
+  </form>
+  <p id="msg" role="status">正在打开账本…</p>
   <div class="mon"><button id="prev" aria-label="上个月">‹</button><h1 id="mon"></h1><button id="next" aria-label="下个月">›</button></div>
   <div>日常花销</div>
   <div class="big num" id="daily">0</div>
   <div class="sub" id="sub"></div>
-  <form class="say" id="form">
-    <textarea id="say" aria-label="说一句花销" placeholder="比如：广发卡刷了 86 买猫粮，中午吃面 25 微信付的"></textarea>
-    <div><button type="button" id="mic" hidden>说话</button><button type="button" id="hand">手动记</button><button id="go" disabled>记上</button></div>
-  </form>
-  <p id="msg" role="status">正在打开账本…</p>
 </div></header>
 
 <style>
@@ -64,6 +64,7 @@ main{display:grid;gap:36px;padding-block:28px 110px}
 .acc{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 2px;text-align:left;min-height:52px}
 .acc b{font-size:21px;white-space:nowrap}.acc small,.row small{display:block;color:var(--soft);font-size:14px}
 .neg{color:var(--hot)}
+.grp{display:flex;justify-content:space-between;margin:18px 0 0;padding:0 2px 6px;font-size:15px;font-weight:600;color:var(--hot);border-bottom:2px solid var(--red)}.grp:first-child{margin-top:8px}.grp+.acc{border-top:0}.soon{color:var(--hot);font-weight:600}
 .bill{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line)}.bill .acc{border:0;flex:1}.bill>button:last-child{flex:none;min-width:68px;white-space:nowrap}.bill .due{border-color:var(--red);background:var(--red);color:#fff}.bill .done{border-color:transparent;color:var(--soft)}
 .bar{display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0}
 .bar i{display:block;height:14px;background:var(--red);min-width:2px}.bar.fix i{background:var(--soft)}
@@ -111,7 +112,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 8</p>
+    <p class="hint" id="ver">朋友版 9</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -582,7 +583,7 @@ const cents=v=>{const s=String(v??'').replace(/[,，\s元¥]/g,'');return /^-?\d
 const uid=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const goodDate=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)&&!isNaN(Date.parse(d));
 
-let db,sample,dict,downloads,base='',accs=new Map,months=new Map,bills=new Map,gone={},dels={},ready={a:false,m:false,b:false},view=today().slice(0,7),busy=false,undoW=null,tTimer,edTx=null,edAcc=null,edBill=null,queue=Promise.resolve();
+let db,sample,downloads,base='',accs=new Map,months=new Map,bills=new Map,gone={},dels={},ready={a:false,m:false,b:false},view=today().slice(0,7),busy=false,undoW=null,tTimer,edTx=null,edAcc=null,edBill=null,queue=Promise.resolve();
 
 const all=()=>[...months].flatMap(([m,it])=>Object.entries(it).filter(([,t])=>t&&t.d).map(([id,t])=>({...t,id,m})));
 const accList=()=>[...accs].map(([id,a])=>({...a,id})).sort((x,y)=>(x.ts||0)-(y.ts||0));
@@ -627,19 +628,22 @@ function render(){
   $('daily').textContent=yuan(sum(ex)-fix);
   const bal=new Map(list.map(a=>[a.id,(a.base||0)+flow(a.id,txs)]));
   const cur=view===today().slice(0,7);
-  const due=dueList(view);
+  const due=dueList(view).sort((x,y)=>(x.ok?1:0)-(y.ok?1:0)||y.v-x.v);
   const left=due.reduce((s,x)=>s+(x.ok?0:x.v),0);
   const tot=f=>list.filter(f).reduce((s,a)=>s+bal.get(a.id),0),own=tot(a=>!debt(a.kind)&&!a.res);
   const sub=[['固定和还款',fix],['收入',sum(mt.filter(t=>t.k==='i'))],['手头的钱',own]];
   if(list.some(a=>a.res&&!debt(a.kind)))sub.push(['备用钱',tot(a=>a.res&&!debt(a.kind))]);
   if(due.length&&cur)sub.splice(1,0,['本月还要付',left]);
   $('sub').innerHTML=sub.map(([n,v])=>`<span>${n}<b class="num">${yuan(v)}</b></span>`).join('');
-  $('accs').innerHTML=list.length?list.map(a=>{const b=bal.get(a.id),v=debt(a.kind)?-b:b;
-    return `<button class="acc" data-acc="${esc(a.id)}"><span>${esc(a.name)}<small>${a.kind==='l'?'不再统计欠款，可以删除':(KIND[a.kind]||'')+(debt(a.kind)?'，待还':'')+(a.res&&!debt(a.kind)?'，备用':'')+(a.kind==='c'&&a.day?'，'+dayText(a.day):'')}</small></span><b class="num ${b<0&&!debt(a.kind)?'neg':''}">${a.kind==='l'?'':yuan(v)}</b></button>`}).join('')
-    :`<p class="empty">${isReady()?'还没有账户。在上面说一句就能建好，比如“广发借记卡有 3000，微信 500，支付宝 800”。':'正在读取…'}</p>`;
+  // 借记卡、钱包、信用卡分开放；每组里钱多的在前，备用钱排在最后
+  const accRow=a=>{const b=bal.get(a.id),v=debt(a.kind)?-b:b;
+    return `<button class="acc" data-acc="${esc(a.id)}"><span>${esc(a.name)}<small>${a.kind==='l'?'不再统计欠款，可以删除':[a.res&&!debt(a.kind)?'备用':'',a.kind==='c'&&a.day?dayText(a.day)+'还':'',a.use||''].filter(Boolean).map(esc).join('，')}</small></span><b class="num ${b<0&&!debt(a.kind)?'neg':''}">${a.kind==='l'?'':yuan(v)}</b></button>`};
+  const grp=[['d','借记卡'],['w','钱包'],['c','信用卡，待还'],['l','借款平台']].map(([k,n])=>[n,list.filter(a=>a.kind===k).sort((x,y)=>(x.res?1:0)-(y.res?1:0)||Math.abs(bal.get(y.id))*(k==='c'?1:Math.sign(bal.get(y.id))||0)-Math.abs(bal.get(x.id))*(k==='c'?1:Math.sign(bal.get(x.id))||0)),k]).filter(g=>g[1].length);
+  $('accs').innerHTML=list.length?grp.map(([n,L,k])=>`<h3 class="grp"><span>${n}</span>${k==='l'?'':`<span class="num">${yuan(L.reduce((s,a)=>s+bal.get(a.id),0)*(k==='c'?-1:1))}</span>`}</h3>`+L.map(accRow).join('')).join('')
+    :`<p class="empty">${isReady()?'还没有账户。在最上面说一句就能建好，比如“广发借记卡有 3000，微信 500，支付宝 800”。':'正在读取…'}</p>`;
   $('bills').innerHTML=due.length?due.map(x=>{const g=cur&&x.day&&!x.ok?dueDay(x.day,view)-+today().slice(8):null;
     const when=g===null?'':g>0?`还有 ${g} 天`:g?`已过 ${-g} 天`:'今天到期';
-    return `<div class="bill"><button class="acc" ${x.card?'data-acc':'data-bill'}="${esc(x.id)}"><span>${esc(x.name)}<small>${esc([dayText(x.day),when,x.from].filter(Boolean).join('，')||x.cat)}</small></span><b class="num">${yuan(x.v)}</b></button>${x.ok?`<button class="done" disabled>${x.v||!x.card?x.card?'已还':'已付':'不用还'}</button>`:`<button class="${g!==null&&g<=0?'due':''}" ${x.card?'data-repay':'data-pay'}="${esc(x.id)}">${x.card?'还款':'付了'}</button>`}</div>`}).join('')
+    return `<div class="bill"><button class="acc" ${x.card?'data-acc':'data-bill'}="${esc(x.id)}"><span>${esc(x.name)}<small>${[esc(dayText(x.day)),when&&g<=3?`<span class="soon">${when}</span>`:when,esc(x.from)].filter(Boolean).join('，')||esc(x.cat)}</small></span><b class="num">${yuan(x.v)}</b></button>${x.ok?`<button class="done" disabled>${x.v||!x.card?x.card?'已还':'已付':'不用还'}</button>`:`<button class="${g!==null&&g<=0?'due':''}" ${x.card?'data-repay':'data-pay'}="${esc(x.id)}">${x.card?'还款':'付了'}</button>`}</div>`}).join('')
     :`<p class="empty">${!isReady()?'正在读取…':cur?'车贷、房贷、房租这类每月固定的，加在这里，付了点一下，选个账户就扣款。信用卡填了还款日也会排进来。':'这个月没有记录。'}</p>`;
   const by={};for(const t of ex)by[t.c]=(by[t.c]||0)+t.a;
   const cs=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=cs[0]?.[1]||1;
@@ -762,11 +766,11 @@ const WHY={};
 async function send(){
   const text=$('say').value.trim();
   if(!text||busy||!isReady()||!sample)return;
-  if(dict)dict.stop().catch(()=>{});
   busy=true;$('go').textContent='正在记…';say('');render();
   try{
     const r=localParse(text,{accounts:accList(),bills:billList(),recent:all().sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,10),all:all().sort((a,b)=>(b.ts||0)-(a.ts||0)),today:today(),EXP,INC});
     const {ws,done,says}=toWrites(r?.ops),ask=[...says,typeof r?.ask==='string'?r.ask.slice(0,200):''].filter(Boolean).join(' ');
+    if(ws.length||says.length)$('say').blur();
     if(ws.length){
       if(await commit(ws,'记好了：'+(done.length>3?done.slice(0,2).join('，')+` 等 ${done.length} 项`:done.join('，')))){
         if($('say').value.trim()===text)$('say').value='';
@@ -970,22 +974,11 @@ $('load').onclick=()=>{if(all().length+accs.size&&!armed){armed=true;$('load').t
 $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f)return;try{window.claude.restore(await f.text());toast('账本恢复好了',null);say('');showSync()}catch{toast('这个文件不是记账备份，账本没动',null)}};
 bkText();
 
-// ---------- 语音 ----------
-function setupMic(){
-  $('mic').hidden=false;let on=false,head='';
-  $('mic').onclick=()=>{if(on){dict.stop().catch(()=>{});return}
-    head=$('say').value;dict.start().catch(e=>{if(e?.code==='not_granted')$('mic').hidden=true;say('麦克风没打开，可以直接打字。')})};
-  dict.onPartial(({text})=>{$('say').value=head+text});
-  dict.onFinal(({text})=>{head+=text;$('say').value=head});
-  dict.onState(({state})=>{on=state==='listening';$('mic').textContent=on?'说完了':'说话'});
-}
-
 // ---------- 启动 ----------
 async function boot(st){
   if(st?.view)view=st.view;if(st?.say)$('say').value=st.say;
   render();
   const use=n=>window.claude?.use?window.claude.use(n).catch(()=>null):null;
-  use('dictation')?.then(d=>{if(d){dict=d;setupMic()}});
   use('downloads')?.then(d=>{downloads=d;render()});
   const sp=use('sample');
   const [d,u]=await Promise.all([use('db'),use('user')]);db=d;

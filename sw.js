@@ -1,5 +1,5 @@
 // 先用手机里存的页面，没网也能开；有网时在后台更新，下次打开生效
-const C='jzshare-8',F=['./','index.html','manifest.webmanifest','icon.png'];
+const C='jzshare-9',F=['./','index.html','manifest.webmanifest','icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F.map(f=>new Request(f,{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('jzshare-')&&x!==C).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));
 self.addEventListener('fetch',e=>{
