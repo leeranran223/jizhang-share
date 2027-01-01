@@ -110,7 +110,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 6</p>
+    <p class="hint" id="ver">朋友版 7</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -277,7 +277,7 @@ function localParse(raw,ctx){
     ['娱乐',/电影|游戏|ktv|唱歌|门票|演唱会|剧本杀|酒吧|充值|景点|彩票/i],
     ['人情',/红包|礼物|份子|随礼|请客|送礼|礼金|借给/],
     ['孝敬父母',/妈|爸|父母|孝敬/],
-    ['房租',/房租|租金/],['车贷',/车贷|汽车分期|汽车贷/],
+    ['房租',/房租|租金/],['房贷',/房贷|房子贷款|住房贷款/],['车贷',/车贷|汽车分期|汽车贷/],
     ['分期还款',/借呗|微粒贷|花呗|白条|月付|分期|贷款|还款|利息|金条|有钱花/],
     ['出差垫付',/出差|酒店|住宿|差旅|垫付/],
     ['购物',/衣服|裤|鞋|淘宝|京东|拼多多|买|手机|电脑|耳机|家具|剪头|理发|烫头|护肤|包/],
@@ -292,7 +292,7 @@ function localParse(raw,ctx){
     return '其他';
   }
   const ICAT=[['工资',/工资|薪水|发薪|年终奖|奖金/],['顺风车',/顺风车|接单|接了个?单/],['报销',/报销|差旅费|补贴/],['退款',/退/],['副业',/副业|兼职|外快/]];
-  const EDGE1=/^(我|就|又|再|还|然后|另外|在|是|的|了|用|从|拿|刷了?|付了?|花了?|买了?|交了?|转了?|给|去|到|一共|总共|共|大概|差不多|,|，|\s|元|和|跟|这次|一笔|有|以及|出(?!差)|都|由|走|收了?|信用卡|卡|：|:)+/,EDGE2=/(了|的|用了?|花了?|付了?|付的|付款|刷了?|刷的|用的|是|一共|总共|共|大概|差不多|花费|交了?|从|在|,|，|\s|元|给|到|和|钱|出的?|都|走|扣的?|收了?|收到|入账|到账|支付)+$/;
+  const EDGE1=/^(我|就|又|再|还|然后|另外|在|是|的|了|用|从|拿|刷了?|付了?|花了?|买了?|交了?|转了?|给|去|到|一共|总共|共|大概|差不多|,|，|\s|元|和|跟|这次|一笔|有|以及|出(?!差)|都|由|走|收了?|信用卡|卡|：|:)+/,EDGE2=/(了|还|的|用了?|花了?|付了?|付的|付款|刷了?|刷的|用的|是|一共|总共|共|大概|差不多|花费|交了?|从|在|,|，|\s|元|给|到|和|钱|出的?|都|走|扣的?|收了?|收到|入账|到账|支付)+$/;
   function note(s){
     for(const a of amounts(s).reverse())s=s.slice(0,a.i)+' '+s.slice(a.e);
     let n=s.replace(/[\uE000-\uE0ff]/g,' ').replace(/¥?\d+(\.\d+)?元/g,' ').trim();
@@ -567,12 +567,12 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 {
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const FIX=['孝敬父母','房租','车贷','分期还款'];
+const FIX=['孝敬父母','房租','房贷','车贷','分期还款'];
 const EXP=['餐饮','买菜日用','交通','用车','宠物','购物','娱乐','运动','医疗','人情','水电通讯','订阅服务','出差垫付','其他',...FIX];
 const INC=['工资','顺风车','副业','报销','退款','其他收入'];
 const KIND={d:'借记卡',w:'钱包',c:'信用卡',l:'借款'};
 const QUICK=[['中国银行','d'],['工商银行','d'],['建设银行','d'],['农业银行','d'],['招商银行','d'],['微信','w'],['支付宝','w'],['现金','w'],['花呗','c']];
-const BQ=[['车贷','车贷'],['房租','房租'],['给妈妈','孝敬父母'],['借呗','分期还款'],['微粒贷','分期还款']];
+const BQ=[['车贷','车贷'],['房贷','房贷'],['房租','房租'],['孝敬父母','孝敬父母']];
 const debt=k=>k==='c'||k==='l';
 // 按北京时间算日期：电脑时区可能不是中国
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -639,7 +639,7 @@ function render(){
   $('bills').innerHTML=due.length?due.map(x=>{const g=cur&&x.day&&!x.ok?dueDay(x.day,view)-+today().slice(8):null;
     const when=g===null?'':g>0?`还有 ${g} 天`:g?`已过 ${-g} 天`:'今天到期';
     return `<div class="bill"><button class="acc" ${x.card?'data-acc':'data-bill'}="${esc(x.id)}"><span>${esc(x.name)}<small>${esc([dayText(x.day),when,x.from].filter(Boolean).join('，')||x.cat)}</small></span><b class="num">${yuan(x.v)}</b></button>${x.ok?`<button class="done" disabled>${x.v||!x.card?x.card?'已还':'已付':'不用还'}</button>`:`<button class="${g!==null&&g<=0?'due':''}" ${x.card?'data-repay':'data-pay'}="${esc(x.id)}">${x.card?'还款':'付了'}</button>`}</div>`}).join('')
-    :`<p class="empty">${!isReady()?'正在读取…':cur?'车贷、房租、借呗利息这类每月固定的，加在这里，付了点一下，选个账户就扣款。信用卡填了还款日也会排进来。':'这个月没有记录。'}</p>`;
+    :`<p class="empty">${!isReady()?'正在读取…':cur?'车贷、房贷、房租这类每月固定的，加在这里，付了点一下，选个账户就扣款。信用卡填了还款日也会排进来。':'这个月没有记录。'}</p>`;
   const by={};for(const t of ex)by[t.c]=(by[t.c]||0)+t.a;
   const cs=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=cs[0]?.[1]||1;
   $('cats').innerHTML=cs.length?cs.map(([c,v])=>`<div class="bar ${FIX.includes(c)?'fix':''}"><span>${esc(c)}</span><i style="width:${v/mx*100}%"></i><span class="num">${yuan(v)}</span></div>`).join(''):'<p class="empty">记了花销以后，这里按分类排好。</p>';
@@ -865,16 +865,16 @@ $('fac').onsubmit=e=>{e.preventDefault();
   if(!name)return $('ae').textContent='给账户起个名字。';
   if(/\d{9,}/.test(name.replace(/\s/g,'')))return $('ae').textContent='别填完整卡号，写银行名就行。';
   if(isNaN(b))return $('ae').textContent='余额只填数字。';
-  if(!edAcc&&/借呗|微粒贷|有钱花|借条|[车房]贷|分期/.test(name)){$('dac').close();openBill(null,{n:name,a:b?String(Math.abs(b)/100):'',d:'',acc:'',c:/车贷|汽车/.test(name)?'车贷':'分期还款'});$('be').textContent='每月还的贷款记在“每月要付”里，填当月要还的金额。';return}
+  if(!edAcc&&/借呗|微粒贷|有钱花|借条|[车房]贷|分期/.test(name)){$('dac').close();openBill(null,{n:name,a:b?String(Math.abs(b)/100):'',d:'',acc:'',c:/车贷|汽车/.test(name)?'车贷':/房贷/.test(name)?'房贷':'分期还款'});$('be').textContent='每月还的贷款记在“每月要付”里，填当月要还的金额。';return}
   const id=edAcc||uid('a');$('dac').close();
   commit([{t:'acc',id,v:{name,kind,use:$('au').value.trim().slice(0,40),res:!debt(kind)&&$('ar').checked,day:kind==='c'?+$('ad').value||0:0,base:(debt(kind)?-b:b)-flow(id,all()),ts:accs.get(id)?.ts||Date.now()}}],edAcc?'账户改好了':'账户加好了');
 };
 $('adel').onclick=()=>{$('dac').close();commit([{t:'acc',id:edAcc,v:null}],'账户删掉了，明细还在')};
 function openBill(id,draft){
   const b=id?bills.get(id):null;edBill=b?id:null;
-  const v=draft||(b?{n:b.name,a:String(b.a/100),d:b.day||'',acc:b.acc,c:b.cat}:{n:'',a:'',d:'',acc:accList()[0]?.id||'',c:'分期还款'});
+  const v=draft||(b?{n:b.name,a:String(b.a/100),d:b.day||'',acc:b.acc,c:b.cat}:{n:'',a:'',d:'',acc:'',c:'其他'});
   $('tbl').textContent=b?'改这一项':'每月要付';$('bdel').hidden=!b;$('bskip').hidden=!b||paid({...b,id},all(),view).length>0;$('bskip').textContent=b?.skip?.[view]?'改回这个月没付':'这个月已经付过了，不扣余额';$('bquick').hidden=!!b;
-  const have=new Set(billList().map(x=>x.name));$('bquick').innerHTML=BQ.filter(([n])=>!have.has(n)).map(([n,c])=>`<button type="button" data-n="${n}" data-c="${c}">${n}</button>`).join('');
+  const have=new Set(billList().flatMap(x=>[x.name,x.cat]));$('bquick').innerHTML=BQ.filter(([n])=>!have.has(n)).map(([n,c])=>`<button type="button" data-n="${n}" data-c="${c}">${n}</button>`).join('');
   $('bn').value=v.n;$('ba').value=v.a;$('bd').innerHTML=opts(DAYS,String(v.d||''));$('bacc').innerHTML=opts([['','付的时候再选'],...accList().filter(a=>a.kind!=='l').map(a=>[a.id,a.name])],v.acc);$('bc').innerHTML=opts(EXP.map(x=>[x,x]),v.c);$('be').textContent='';$('dbl').showModal();
 }
 $('bquick').onclick=e=>{const b=e.target.closest('[data-n]');if(b){$('bn').value=b.dataset.n;$('bc').value=b.dataset.c;$('ba').focus()}};
@@ -914,7 +914,7 @@ const payAmt=()=>payS.type==='tx'?all().find(x=>x.id===payS.id)?.a||0:cents($('p
 function drawPay(){
   const a=payAmt()||0,t=payS.type==='tx'?all().find(x=>x.id===payS.id):null,cat=payS.type==='bill'?bills.get(payS.id).cat:'';
   // 还贷款、还信用卡不列信用卡；别的花销可以用信用卡付
-  const noCard=payS.type==='card'||payS.inc||t?.k==='t'||['分期还款','车贷'].includes(cat);
+  const noCard=payS.type==='card'||payS.inc||t?.k==='t'||['分期还款','车贷','房贷'].includes(cat);
   const L=accList().filter(x=>x.kind!=='l'&&x.id!==payS.id&&x.id!==t?.to&&!(noCard&&x.kind==='c')).map(x=>({...x,bal:balOf(x.id)}));
   const ok=x=>payS.inc||x.kind==='c'||x.bal>=a,rank=x=>x.kind==='c'?1:x.res?2:0;
   const good=L.filter(ok).sort((x,y)=>rank(x)-rank(y)||y.bal-x.bal),low=L.filter(x=>!ok(x)).sort((x,y)=>y.bal-x.bal);
