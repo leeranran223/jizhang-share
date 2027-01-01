@@ -110,7 +110,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 5</p>
+    <p class="hint" id="ver">朋友版 6</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -132,7 +132,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
 <dialog id="dac" aria-labelledby="tac"><form id="fac" novalidate>
   <h2 id="tac">账户</h2>
   <div class="quick" id="quick"></div>
-  <label>名称（不要填完整卡号）<input id="an" autocomplete="off" placeholder="比如：广发"></label>
+  <label>名称（不要填完整卡号）<input id="an" autocomplete="off" placeholder="比如：中国银行"></label>
   <label>类型<select id="ak"><option value="d">借记卡</option><option value="w">微信、支付宝或现金</option><option value="c">信用卡、花呗、白条</option></select></label>
   <label><span id="lbal">现在的余额（元）</span><input id="ab" inputmode="decimal" autocomplete="off"></label>
   <label>平时用来（可不填）<input id="au" autocomplete="off" placeholder="比如：日常刷卡"></label>
@@ -571,7 +571,7 @@ const FIX=['孝敬父母','房租','车贷','分期还款'];
 const EXP=['餐饮','买菜日用','交通','用车','宠物','购物','娱乐','运动','医疗','人情','水电通讯','订阅服务','出差垫付','其他',...FIX];
 const INC=['工资','顺风车','副业','报销','退款','其他收入'];
 const KIND={d:'借记卡',w:'钱包',c:'信用卡',l:'借款'};
-const QUICK=[['借呗','b'],['微粒贷','b'],['花呗','c'],['京东白条','c'],['抖音月付','c'],['美团月付','c']];
+const QUICK=[['中国银行','d'],['工商银行','d'],['建设银行','d'],['农业银行','d'],['招商银行','d'],['微信','w'],['支付宝','w'],['现金','w'],['花呗','c']];
 const BQ=[['车贷','车贷'],['房租','房租'],['给妈妈','孝敬父母'],['借呗','分期还款'],['微粒贷','分期还款']];
 const debt=k=>k==='c'||k==='l';
 // 按北京时间算日期：电脑时区可能不是中国
@@ -852,7 +852,7 @@ $('ftx').onsubmit=e=>{e.preventDefault();
 };
 $('xdel').onclick=()=>{$('dtx').close();commit([{t:'tx',m:edTx.m,id:edTx.id,v:null}],'删掉了')};
 const lbal=()=>{const k=$('ak').value;$('lad').hidden=k!=='c';$('lar').hidden=debt(k);$('lbal').textContent=debt(k)?'现在待还（元）':'现在的余额（元）';};
-const quick=()=>{const have=new Set([...accList(),...billList()].map(a=>a.name));$('quick').innerHTML=QUICK.filter(([n])=>!have.has(n)).map(([n,k])=>`<button type="button" data-q="${n}" data-k="${k}">${n}</button>`).join('')};
+const quick=()=>{const names=accList().map(a=>a.name),have={has:n=>names.some(x=>x.startsWith(n.replace('银行',''))||n==='招商银行'&&x.startsWith('招行')||n==='工商银行'&&x.startsWith('工行')||n==='建设银行'&&x.startsWith('建行')||n==='农业银行'&&x.startsWith('农行')||n==='中国银行'&&x.startsWith('中行'))};$('quick').innerHTML=QUICK.filter(([n])=>!have.has(n)).map(([n,k])=>`<button type="button" data-q="${n}" data-k="${k}">${n}</button>`).join('')};
 $('quick').onclick=e=>{const b=e.target.closest('[data-q]');if(b?.dataset.k==='b'){$('dac').close();openBill(null,{n:b.dataset.q,a:'',d:'',acc:'',c:'分期还款'})}else if(b){$('an').value=b.dataset.q;$('ak').value=b.dataset.k;lbal();$('ab').focus()}};
 function openAcc(id,draft){
   const a=id?accs.get(id):null;edAcc=a?id:null;
