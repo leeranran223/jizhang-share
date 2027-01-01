@@ -96,6 +96,7 @@ dialog input,dialog select{display:block;width:100%;min-height:46px;border:1px s
 #plist{margin-top:14px}dialog .opt{display:flex;align-items:center;gap:12px;min-height:52px;margin:0;padding:6px 2px;border-top:1px solid var(--line);color:var(--ink);font-size:16px;cursor:pointer}
 dialog .opt input{width:22px;height:22px;min-height:22px;margin:0;flex:none;accent-color:var(--red)}.opt span{flex:1}.opt small{display:block;font-size:14px;color:var(--soft)}.opt b{font-size:19px;white-space:nowrap}.opt.low b,.opt.low small{color:var(--hot)}
 #plist summary{min-height:44px;display:flex;align-items:center;color:var(--soft);border-top:1px solid var(--line);cursor:pointer}#plist summary::after{content:"展开";margin-left:auto;color:var(--hot)}#plist details[open] summary::after{content:"收起"}
+.stat{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}.stat button{flex:none}.stat b{color:var(--hot)}.stat b.y{color:var(--in)}
 #pskip{width:100%;margin-top:10px;border:0;color:var(--soft);text-decoration:underline}
 .head{gap:12px}.head h2{flex:1}
 .head .fold{display:block;position:relative;width:100%;border:0;border-radius:0;padding:4px 0 4px 24px;text-align:left;white-space:normal;line-height:1.3}
@@ -110,7 +111,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 7</p>
+    <p class="hint" id="ver">朋友版 8</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -149,7 +150,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
   <label class="chk" id="lpk"><input type="checkbox" id="pk"> 以后都从这个账户付</label>
   <p class="err" id="pe" role="alert"></p>
   <div class="act"><button type="button" data-close>取消</button><button class="ok" id="pok">确认付款</button></div>
-  <button type="button" id="pskip">之前就付过了，不扣余额</button>
+  <button type="button" id="pskip">不扣余额，只标成已付</button>
 </form></dialog>
 <dialog id="dsy" aria-labelledby="tsy"><form id="fsy" novalidate>
   <h2 id="tsy"></h2>
@@ -166,7 +167,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
   <label>从哪个账户扣<select id="bacc"></select></label>
   <label>分类<select id="bc"></select></label>
   <p class="hint">先息后本的只填每月利息。某个月金额不同，付的时候说一句实际金额就行。</p>
-  <button type="button" id="bskip" style="margin-top:16px;width:100%"></button>
+  <div class="stat" id="bstat"><span id="bst"></span><button type="button" id="bskip"></button></div>
   <p class="err" id="be"></p>
   <div class="act"><button type="button" id="bdel">删除</button><button type="button" data-close>取消</button><button class="ok">保存</button></div>
 </form></dialog>
@@ -873,7 +874,7 @@ $('adel').onclick=()=>{$('dac').close();commit([{t:'acc',id:edAcc,v:null}],'账�
 function openBill(id,draft){
   const b=id?bills.get(id):null;edBill=b?id:null;
   const v=draft||(b?{n:b.name,a:String(b.a/100),d:b.day||'',acc:b.acc,c:b.cat}:{n:'',a:'',d:'',acc:'',c:'其他'});
-  $('tbl').textContent=b?'改这一项':'每月要付';$('bdel').hidden=!b;$('bskip').hidden=!b||paid({...b,id},all(),view).length>0;$('bskip').textContent=b?.skip?.[view]?'改回这个月没付':'这个月已经付过了，不扣余额';$('bquick').hidden=!!b;
+  $('tbl').textContent=b?'改这一项':'每月要付';$('bdel').hidden=!b;const ps=b?paid({...b,id},all(),view):[],sk=!!b?.skip?.[view],ok=ps.length>0||sk;$('bstat').hidden=!b;$('bst').innerHTML=`${+view.slice(5)} 月：<b class="${ok?'y':''}">${ok?'已付':'还没付'}</b>${ps.length?' '+yuan(ps.reduce((s,t)=>s+t.a,0)):sk?'（没扣余额）':''}`;$('bskip').hidden=ps.length>0;$('bskip').textContent=sk?'改回没付':'标成已付，不扣余额';$('bquick').hidden=!!b;
   const have=new Set(billList().flatMap(x=>[x.name,x.cat]));$('bquick').innerHTML=BQ.filter(([n])=>!have.has(n)).map(([n,c])=>`<button type="button" data-n="${n}" data-c="${c}">${n}</button>`).join('');
   $('bn').value=v.n;$('ba').value=v.a;$('bd').innerHTML=opts(DAYS,String(v.d||''));$('bacc').innerHTML=opts([['','付的时候再选'],...accList().filter(a=>a.kind!=='l').map(a=>[a.id,a.name])],v.acc);$('bc').innerHTML=opts(EXP.map(x=>[x,x]),v.c);$('be').textContent='';$('dbl').showModal();
 }
