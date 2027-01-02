@@ -76,6 +76,7 @@ main{display:grid;gap:36px;padding-block:28px 110px}
     <div class="head"><h2><button class="fold" id="fold-accs" data-fold="accs" aria-controls="accs">我的账户<small id="sum-accs"></small></button></h2><button id="addacc">加账户</button></div>
     <div id="accs"></div>
     <div class="cats"><div class="head"><h2><button class="fold" id="fold-bills" data-fold="bills" aria-controls="bills">每月要付<small id="sum-bills"></small></button></h2><button id="addbill">加一项</button></div><div id="bills"></div></div>
+    <div class="cats"><div class="head"><h2><button class="fold" id="fold-loans" data-fold="loans" aria-controls="loans">别人欠我<small id="sum-loans"></small></button></h2><button id="addloan">加一笔</button></div><div id="loans"></div></div>
     <div class="cats"><div class="head"><h2>钱花在哪儿</h2></div><div id="cats"></div></div>
     <div class="cats" id="incbox" hidden><div class="head"><h2>钱从哪儿来</h2></div><div id="inccats"></div></div>
   </section>
@@ -113,7 +114,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 13</p>
+    <p class="hint" id="ver">朋友版 14</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -269,6 +270,32 @@ function localParse(raw,ctx){
     else if(m=s.match(/(\d{1,2})[号日](?!楼|线|店)/)){const c=today.slice(0,8)+m[1].padStart(2,'0');if(c<=today){d=c}else{const t=new Date(today+'T00:00:00Z');t.setUTCDate(0);d=t.toISOString().slice(0,8)+m[1].padStart(2,'0')}s=s.replace(m[0],'')}
     return {d,s};
   }
+  // ---- 借来借去 ----
+  const LN=['借出','收回借款','借入','还给别人'];
+  const owed=new Map();for(const t of [...all].filter(t=>LN.includes(t.c)&&t.n).sort((a,b)=>String(a.d||'').localeCompare(String(b.d||''))||(a.ts||0)-(b.ts||0))){const p=owed.get(t.n)||{rec:0,pay:0};if(t.c==='借出')p.rec+=t.a;if(t.c==='收回借款')p.rec=Math.max(0,p.rec-t.a);if(t.c==='借入')p.pay+=t.a;if(t.c==='还给别人')p.pay=Math.max(0,p.pay-t.a);owed.set(t.n,p)}
+  const WHO=/^(我)?(老|小|阿|大).{1,2}$|哥|姐|弟|妹|叔|伯|舅|姨|姑|婶|嫂|总$|朋友|同事|同学|老师|老板|老公|老婆|室友|邻居|别人|人家/;
+  // 返回 {c:哪一类, who, old:以前就欠着的} 或 {ask}
+  function loan(s){
+    const q=s.replace(/(用|从|拿|到|进|存|转)*[\uE000-\uE0ff](里面|里|上)?(转|付|收|给|出)?(的|了)?/g,' ').replace(/¥?\d+(\.\d+)?元?/g,'#').replace(/[，,。！!\s]|块钱?/g,'').replace(/^(刚才|刚刚|刚|然后|还有|另外|之前|以前|上次|今天|昨天|早上|中午|下午|晚上)+/,'');
+    if(/(还没|没有|没|不)(还|给)(给)?我/.test(q)&&/#/.test(q))return {ask:'还没还就不用记。要记下他欠你的钱，说“老王欠我 3000”。'};
+    if(!/[还借欠]/.test(q)||/没还|还没|没有还|不还|什么时候|借呗|借条|借记|信用卡|贷|分期|还款日/.test(q))return null;
+    const P='([\\u4e00-\\u9fa5A-Za-z·]{1,8}?)',M='(?:的)?(?:钱|款)?',t=re=>{const m=q.match(new RegExp(re));if(!m)return '';const n=m[1].replace(/^(把|是|说)/,'').replace(/(已经|刚刚|刚|终于|又|先|今天|昨天|上次|一共|总共|的|把|都|之前|以前|现在|还)+$/,'');return n&&!/^(我|钱|他们|还|又|了|给)$/.test(n)?n:''};
+    const thing=n=>!owed.has(n)&&(/[贷呗卡款书包车]|有|买|吃|付|花|交|打|充|喝|坐|看|是|在|用|点|去|做|剪|洗/.test(n)||CAT.some(([c,re])=>!/孝敬父母|孩子|人情/.test(c)&&re.test(n)));
+    let n;
+    if(n=t('^'+P+'(?:之前|以前|还|一共|总共|现在|目前)*(?:欠|该)(?:着|了)?我'+M+'#'))return {c:'借出',who:n,old:true};
+    if(n=t('^我(?:之前|以前|还|一共|总共|现在|目前)*欠(?:着|了)?'+P+M+'#'))return {c:'借入',who:n,old:true};
+    if(n=t('^'+P+'借(?:给)(?:了)?我'+M+'#')||t('^我?(?:又|刚|先)*(?:向|跟|找|问|管|和|从)'+P+'(?:那里|那儿|那|这)?借(?:来|了|到)*'+M+'#'))return {c:'借入',who:n};
+    if(n=t('^'+P+'(?:找|跟|向|问|管|和)我(?:又)?借(?:走|去|了)*'+M+'#')||t('^我?(?:又|刚|先)*借(?:了|出)?(?:钱)?给(?:了)?'+P+M+'#')||t('^我?给'+P+'借(?:了|出)*'+M+'#')||t('^#(?:借|借出)给(?:了)?'+P+'$')||t('^'+P+'借(?:走|去)(?:了)?(?:我)?'+M+'#'))return {c:'借出',who:n};
+    if(n=t('^'+P+'(?:把)?(?:欠|借)?(?:我)?'+M+'(?:都|全)?还(?:给)?(?:了|清了?|完了?)*我(?:了)?'+M+'#?(?:了)?$')||t('^(?:收到|收了|收)'+P+'(?:还|归还)(?:给我)?(?:了|的|我|钱|款)*#?$')||t('^'+P+'(?:把)?(?:欠|借)我'+M+'(?:都|全)?还(?:了|清了?|完了?|给我)*#?$'))return {c:'收回借款',who:n};
+    if(/^还(?:给)?(?:了)?我(?:的)?(?:钱|款)?#/.test(q))return {c:'收回借款',who:'别人'};
+    if((n=t('^'+P+'(?:把)?(?:钱|款)?还(?:了|清了?|完了?|钱|款)*#?(?:了)?$'))&&(owed.get(n)?.rec||WHO.test(n)&&!thing(n)))return {c:'收回借款',who:n};
+    if(n=t('^#还给(?:了)?'+P+'$')||t('^我?(?:把)?(?:欠|借)'+P+'的(?:钱|款)?(?:都|全)?还(?:了|清了?|完了?|给他|给她)*#?$'))return {c:'还给别人',who:n};
+    const sure=/^我还|^我?(已经|刚|先|把)*还给/.test(q);
+    if((n=t('^我?(?:已经|刚|先)*还(?:给)?(?:了)?'+P+M+'#'))&&!thing(n)&&(sure||owed.has(n)||WHO.test(n)))return {c:'还给别人',who:n};
+    if((n=t('^'+P+'借(?:了)?(?:我)?'+M+'#')||t('^我?借(?:了)?'+P+M+'#'))&&!thing(n))return {ask:`是你借给${n}，还是${n}借给你？说“借给${n} 3000”或“跟${n}借 3000”。`};
+    if(/^我?借(了|来|到)?(钱|款)?#$/.test(q))return {ask:'跟谁借的，还是借给谁？说“跟老王借 3000”或“借给老王 3000”。'};
+    return null;
+  }
   const CAT=[
     ['宠物',/猫|狗粮|狗狗|宠物|驱虫|疫苗.*[猫狗]|冻干|罐头/],
     ['孩子',/奶粉|尿不湿|纸尿裤|尿布|尿片|奶瓶|奶嘴|辅食|幼儿园|托班|托儿|早教|童车|婴儿车|安全座椅|玩具|积木|乐高/],
@@ -293,7 +320,7 @@ function localParse(raw,ctx){
     ['办公',/办公|打印|复印|文件夹|墨盒|名片/],
     ['学习',/(?<!红)书(?!包|桌|架)|课程|网课|上课|培训|学费|考试|报名费|文具|教材|驾校|补习|辅导/],
     ['旅行',/旅行|旅游|景点|景区|民宿|酒店|住宿|签证|跟团|度假/],
-    ['人情',/红包|压岁钱|礼物|份子|随礼|请客|送礼|礼金|借给/],
+    ['人情',/红包|压岁钱|礼物|份子|随礼|请客|送礼|礼金/],
     ['孝敬父母',/妈|爸|父母|孝敬/],
     ['房租',/房租|租金/],['房贷',/房贷|房子贷款|住房贷款/],['车贷',/车贷|汽车分期|汽车贷/],
     ['分期还款',/借呗|微粒贷|花呗|白条|月付|分期|贷款|还款|利息|金条|有钱花/],
@@ -304,7 +331,7 @@ function localParse(raw,ctx){
   function cat(note,full,k){
     // 同名的东西跟上次一样归类，改过一次就记住；分细以前记在大类里的，按新规则重新分
     const old=all.find(t=>t.k===k&&t.n&&t.n===note);
-    if(old&&!(/^(其他|买菜日用|购物|餐饮)$/.test(old.c)&&(old.u||old.ts||0)<1798858356000))return old.c;
+    if(old&&!LN.includes(old.c)&&!(/^(其他|买菜日用|购物|餐饮)$/.test(old.c)&&(old.u||old.ts||0)<1798858356000))return old.c;
     if(PRI.test(full)&&!/妈妈驿站/.test(full))return '孝敬父母';
     if(/出差|垫付/.test(full))return '出差垫付';
     if(/红包|份子|随礼|礼金|压岁钱/.test(full))return '人情';
@@ -319,7 +346,7 @@ function localParse(raw,ctx){
     for(const a of amounts(s).reverse())s=s.slice(0,a.i)+' '+s.slice(a.e);
     let n=s.replace(/[\uE000-\uE0ff]/g,' ').replace(/¥?\d+(\.\d+)?元/g,' ').trim();
     for(let i=0;i<4;i++)n=n.replace(EDGE1,'').replace(EDGE2,'').trim();
-    if(/烟花$/.test(s.trim().replace(/[\d.元\s]+$/,''))&&/烟$/.test(n))n+='花';if(/压岁$/.test(n))n+='钱';
+    if(/烟花$/.test(s.trim().replace(/[\d.元\s]+$/,''))&&/烟$/.test(n))n+='花';if(/压岁$/.test(n))n+='钱';if(n==='呗'&&/花呗/.test(s))n='花呗';
     n=n.replace(/^小?荷包(里面|里)?(的钱)?\s*(买了?|付了?|交了?|花了?)?\s*(?=\S)/,'');
     return n.replace(/\s+/g,' ').slice(0,30);
   }
@@ -390,6 +417,10 @@ function localParse(raw,ctx){
     const A=pickName(accounts,coreOf),B=pickName(bills,b=>bare(b.name));
     const am=amounts(mask(t).s),mon=(n=>{const d=new Date(today.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)});
     // 查账
+    // “老李还清了”是他把钱还了，不是删记录
+    if(!am.length&&!B&&!/[，,]/.test(t)&&!/删/.test(t)&&loan(dateOf(mask(t).s).s))return null;
+    if(!am.length&&!A&&/欠我|谁欠|我.{0,4}欠|欠谁|欠别人|借出去|借给/.test(t)&&/多少|谁|哪些|几个|吗/.test(t))
+      return [{op:'query',what:'loan',word:[...owed.keys()].find(has)||(w=>w&&!/谁|别人|人家|大家|都|哪/.test(w)?w:'')(t.match(/^(.{1,6}?)(还|一共|总共|现在)*欠我/)?.[1]),mine:!/欠我|谁欠|借出去|借给/.test(t)}];
     if(!am.length&&/多少|几笔|哪些|什么没还|还没还|查一下|查查|看一下|看看|明细/.test(t)&&!/删|改成|改为/.test(t)){
       if(/没还|没付|要还|要付|该还|待付|还要还|还要付/.test(t)&&!A)return [{op:'query',what:'due'}];
       const d=dateOf(t).d;let from,to;
@@ -517,6 +548,15 @@ function localParse(raw,ctx){
     const date=dt.d||(ops.at(-1)?.date??'');
     const amt=am.length?(am.find(x=>x.u&&/(一共|总共|合计|共)\D{0,3}$/.test(s.slice(0,x.i)))||am.at(-1)).v:null;
     const own=ac.length?ac[0].o.id:'';
+    // 借给别人、别人还我：不算花销也不算收入，按人记还欠多少
+    const ln=!bl.length&&!ac.some(x=>x.o.kind==='c')&&loan(s);
+    if(ln){
+      if(ln.ask){asks.push(ln.ask);continue}
+      const left=ln.c==='收回借款'?owed.get(ln.who)?.rec:ln.c==='还给别人'?owed.get(ln.who)?.pay:0,v=amt??(left?left/100:null);
+      if(v===null){asks.push(`${ln.who} 是多少钱？`);continue}
+      const o={op:'add',type:/借出|还给/.test(ln.c)?'e':'i',amount:v,cat:ln.c,note:ln.who,acc:ln.old?'':own||defAcc||'',own:!!own,date};if(ln.old)o.noacc=true;
+      ops.push(o);if(own)carry=own;continue;
+    }
     // 付了每月要付的某一项
     if(bl.length&&(amt!==null||PAY.test(s))){
       const b=bl[0].o;ops.push({op:'add',type:'e',amount:amt??b.a/100,cat:b.cat,note:b.name,acc:own||defAcc||b.acc||carry||'',date});if(own)carry=own;continue;
@@ -553,7 +593,7 @@ function localParse(raw,ctx){
     // 收入
     const inc=isInc(s);
     if(inc){let ic=ICAT.find(([,re])=>re.test(s))?.[0]||'其他收入';const u=byUse(s);
-      let n=note(s).replace(/(\s|到账|入账|存进|存到|打到|进|到|存)+$/,'');if(!n||n.length>10)n=ic;const pi=all.find(t=>t.k==='i'&&t.n===n);if(pi&&(pi.u||pi.ts||0)>=1798858356000)ic=pi.c;const id=own||u?.id||defAcc||'';ops.push({op:'add',type:'i',amount:amt,cat:ic,note:n,acc:id,own:!!own,date});if(own)carry=own;continue}
+      let n=note(s).replace(/(\s|到账|入账|存进|存到|打到|进|到|存)+$/,'');if(!n||n.length>10)n=ic;const pi=all.find(t=>t.k==='i'&&t.n===n&&!LN.includes(t.c));if(pi&&(pi.u||pi.ts||0)>=1798858356000)ic=pi.c;const id=own||u?.id||defAcc||'';ops.push({op:'add',type:'i',amount:amt,cat:ic,note:n,acc:id,own:!!own,date});if(own)carry=own;continue}
     // 花销
     const u=byUse(s),n=note(s);
     const id=own||(u?u.id:'')||(/信用卡|刷卡/.test(s)?daily()?.id||'':'')||defAcc||carry||'';
@@ -633,8 +673,20 @@ if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostnam
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const FIX=['孝敬父母','房租','房贷','车贷','分期还款'];
-const EXP=['餐饮','水果零食','烟酒','买菜日用','服饰','孩子','美容','居家','数码','购物','交通','用车','快递','水电通讯','订阅服务','娱乐','运动','旅行','学习','办公','彩票','医疗','宠物','人情','出差垫付','其他',...FIX];
-const INC=['工资','奖金','福利','公积金','报销','顺风车','副业','红包','理财','退款','退税','意外收入','其他收入'];
+const EXP=['餐饮','水果零食','烟酒','买菜日用','服饰','孩子','美容','居家','数码','购物','交通','用车','快递','水电通讯','订阅服务','娱乐','运动','旅行','学习','办公','彩票','医疗','宠物','人情','出差垫付','借出','还给别人','其他',...FIX];
+const INC=['工资','奖金','福利','公积金','报销','顺风车','副业','红包','理财','退款','退税','意外收入','收回借款','借入','其他收入'];
+// 借来借去：不算花销，也不算收入
+const LOAN=['借出','还给别人','收回借款','借入'],isLoan=t=>LOAN.includes(t.c)&&t.k!=='t';
+const loanName=t=>({借出:t.o?`${t.n}欠我`:`借给${t.n}`,还给别人:`还给${t.n}`,收回借款:`${t.n}还我`,借入:t.o?`我欠${t.n}`:`跟${t.n}借`})[t.c];
+function loans(txs){
+  const m=new Map();
+  for(const t of txs.filter(isLoan).sort((a,b)=>a.d.localeCompare(b.d)||(a.ts||0)-(b.ts||0))){
+    const n=t.n||'没写名字',p=m.get(n)||{n,rec:0,pay:0};
+    if(t.c==='借出')p.rec+=t.a;else if(t.c==='收回借款')p.rec=Math.max(0,p.rec-t.a);else if(t.c==='借入')p.pay+=t.a;else p.pay=Math.max(0,p.pay-t.a);
+    p.d=t.d;p.id=t.id;m.set(n,p);
+  }
+  return m;
+}
 const KIND={d:'借记卡',w:'钱包',c:'信用卡',l:'借款'};
 const QUICK=[['中国银行','d'],['工商银行','d'],['建设银行','d'],['农业银行','d'],['招商银行','d'],['微信','w'],['支付宝','w'],['现金','w'],['花呗','c']];
 const BQ=[['车贷','车贷'],['房贷','房贷'],['房租','房租'],['孝敬父母','孝敬父母']];
@@ -684,7 +736,7 @@ function render(){
   const txs=all(),mt=txs.filter(t=>t.m===view).sort((a,b)=>b.d.localeCompare(a.d)||(b.ts||0)-(a.ts||0)),list=accList();
   const kd=id=>accs.get(id)?.kind;
   // 还借款算进“固定和还款”；还信用卡不算，因为刷卡时已经记过
-  const ex=mt.filter(t=>t.k==='e'||t.k==='t'&&kd(t.to)==='l'&&kd(t.acc)!=='l').map(t=>t.k==='e'?t:{...t,c:FIX.includes(accs.get(t.to).name)?accs.get(t.to).name:'分期还款'}),sum=a=>a.reduce((s,t)=>s+t.a,0);
+  const ex=mt.filter(t=>t.k==='e'&&!isLoan(t)||t.k==='t'&&kd(t.to)==='l'&&kd(t.acc)!=='l').map(t=>t.k==='e'?t:{...t,c:FIX.includes(accs.get(t.to).name)?accs.get(t.to).name:'分期还款'}),sum=a=>a.reduce((s,t)=>s+t.a,0);
   const fix=sum(ex.filter(t=>FIX.includes(t.c)));
   $('mon').textContent=view.slice(0,4)+' 年 '+ +view.slice(5)+' 月';
   $('next').disabled=view>=today().slice(0,7);
@@ -694,7 +746,7 @@ function render(){
   const due=dueList(view).sort((x,y)=>(x.ok?1:0)-(y.ok?1:0)||y.v-x.v);
   const left=due.reduce((s,x)=>s+(x.ok?0:x.v),0);
   const tot=f=>list.filter(f).reduce((s,a)=>s+bal.get(a.id),0),own=tot(a=>!debt(a.kind)&&!a.res);
-  const sub=[['固定和还款',fix],['收入',sum(mt.filter(t=>t.k==='i'))],['手头的钱',own]];
+  const sub=[['固定和还款',fix],['收入',sum(mt.filter(t=>t.k==='i'&&!isLoan(t)))],['手头的钱',own]];
   if(list.some(a=>a.res&&!debt(a.kind)))sub.push(['备用钱',tot(a=>a.res&&!debt(a.kind))]);
   if(due.length&&cur)sub.splice(1,0,['本月还要付',left]);
   $('sub').innerHTML=sub.map(([n,v])=>`<span>${n}<b class="num">${yuan(v)}</b></span>`).join('');
@@ -708,10 +760,13 @@ function render(){
     const when=g===null?'':g>0?`还有 ${g} 天`:g?`已过 ${-g} 天`:'今天到期';
     return `<div class="bill"><button class="acc" ${x.card?'data-acc':'data-bill'}="${esc(x.id)}"><span>${esc(x.name)}<small>${[esc(dayText(x.day)),when&&g<=3?`<span class="soon">${when}</span>`:when,esc(x.from)].filter(Boolean).join('，')||esc(x.cat)}</small></span><b class="num">${yuan(x.v)}</b></button>${x.ok?`<button class="done" disabled>${x.v||!x.card?x.card?'已还':'已付':'不用还'}</button>`:`<button class="${g!==null&&g<=0?'due':''}" ${x.card?'data-repay':'data-pay'}="${esc(x.id)}">${x.card?'还款':'付了'}</button>`}</div>`}).join('')
     :`<p class="empty">${!isReady()?'正在读取…':cur?'车贷、房贷、房租这类每月固定的，加在这里，付了点一下，选个账户就扣款。信用卡填了还款日也会排进来。':'这个月没有记录。'}</p>`;
+  const LP=[...loans(txs).values()],rec=LP.filter(p=>p.rec).sort((a,b)=>b.rec-a.rec),owe=LP.filter(p=>p.pay).sort((a,b)=>b.pay-a.pay);
+  const lrow=(p,v,mine)=>`<div class="bill"><button class="acc" data-loan="${esc(p.id)}"><span>${esc(p.n)}<small>最近一笔 ${+p.d.slice(5,7)} 月 ${+p.d.slice(8)} 日</small></span><b class="num">${yuan(v)}</b></button><button data-${mine?'give':'back'}="${esc(p.n)}">${mine?'还了':'还我了'}</button></div>`;
+  $('loans').innerHTML=rec.length||owe.length?rec.map(p=>lrow(p,p.rec)).join('')+(owe.length?'<h3 class="grp"><span>我欠别人</span></h3>'+owe.map(p=>lrow(p,p.pay,true)).join(''):''):`<p class="empty">${isReady()?'借钱给别人，说一句“借给老王 3000”；还了就说“老王还我 3000”。不算花销，也不算收入。':'正在读取…'}</p>`;
   const by={};for(const t of ex)by[t.c]=(by[t.c]||0)+t.a;
   const cs=Object.entries(by).sort((a,b)=>b[1]-a[1]),mx=cs[0]?.[1]||1;
   $('cats').innerHTML=cs.length?cs.map(([c,v])=>`<div class="bar ${FIX.includes(c)?'fix':''}"><span>${esc(c)}</span><i style="width:${v/mx*100}%"></i><span class="num">${yuan(v)}</span></div>`).join(''):'<p class="empty">记了花销以后，这里按分类排好。</p>';
-  const bi={};for(const t of mt)if(t.k==='i')bi[t.c]=(bi[t.c]||0)+t.a;
+  const bi={};for(const t of mt)if(t.k==='i'&&!isLoan(t))bi[t.c]=(bi[t.c]||0)+t.a;
   const ci=Object.entries(bi).sort((a,b)=>b[1]-a[1]);$('incbox').hidden=!ci.length;
   $('inccats').innerHTML=ci.map(([c,v])=>`<div class="bar in"><span>${esc(c)}</span><i style="width:${v/ci[0][1]*100}%"></i><span class="num">${yuan(v)}</span></div>`).join('');
   const nm=id=>id?(accs.get(id)?.name||'已删除的账户'):'';
@@ -719,19 +774,20 @@ function render(){
   for(const t of mt){
     if(t.d!==d){d=t.d;const s=sum(ex.filter(x=>x.d===d)),w='日一二三四五六'[new Date(d+'T00:00:00Z').getUTCDay()];
       h+=`<div class="day"><span>${+d.slice(5,7)} 月 ${+d.slice(8)} 日 周${w}</span><span class="num">${s?'支出 '+yuan(s):''}</span></div>`}
-    const where=t.k==='t'?(nm(t.acc)||'？')+' → '+(nm(t.to)||'？'):nm(t.acc);
-    h+=`<div class="row"><button data-tx="${esc(t.id)}"><span>${esc(t.n||t.c)}<small>${esc([t.k!=='t'?t.c:debt(kd(t.to))?'还款':kd(t.acc)==='l'?'借入':'转账',where].filter(Boolean).join('，'))}</small></span><b class="num ${t.k==='i'?'inc':''}">${t.k==='i'?'+':t.k==='e'?'−':''}${yuan(t.a)}</b></button>`
-      +(!t.acc&&list.length?`<div class="pick"><span>还没${t.k==='i'?'入账':'扣款'}</span><button data-choose="${esc(t.id)}">选账户</button></div>`:'')+'</div>';
+    const where=t.k==='t'?(nm(t.acc)||'？')+' → '+(nm(t.to)||'？'):t.o&&!t.acc?'没动账户':nm(t.acc);
+    h+=`<div class="row"><button data-tx="${esc(t.id)}"><span>${esc(isLoan(t)&&t.n?loanName(t):t.n||t.c)}<small>${esc([t.k!=='t'?t.c:debt(kd(t.to))?'还款':kd(t.acc)==='l'?'借入':'转账',where].filter(Boolean).join('，'))}</small></span><b class="num ${t.k==='i'?'inc':''}">${t.k==='i'?'+':t.k==='e'?'−':''}${yuan(t.a)}</b></button>`
+      +(!t.acc&&!t.o&&list.length?`<div class="pick"><span>还没${t.k==='i'?'入账':'扣款'}</span><button data-choose="${esc(t.id)}">选账户</button></div>`:'')+'</div>';
   }
   $('list').innerHTML=h||`<p class="empty">${isReady()?'这个月还没有记录。':'正在读取…'}</p>`;
   applyFold('accs',!list.length,list.length?`${list.length} 个，手头的钱 ${yuan(own)}`:'');
   const wait=due.filter(x=>!x.ok),now=cur?wait.filter(x=>x.day&&dueDay(x.day,view)<=+today().slice(8)):[];
   applyFold('bills',!due.length,!due.length?'':now.length?`${now.map(x=>x.name).join('、')} 到期了`:wait.length?`还有 ${wait.length} 笔，${yuan(left)}`:'这个月都付了',now.length);
-  const noAcc=list.length?mt.filter(t=>!t.acc).length:0;
+  applyFold('loans',!rec.length&&!owe.length,[rec.length?`${rec.length} 人，${yuan(rec.reduce((s,p)=>s+p.rec,0))}`:'',owe.length?`我欠 ${owe.length} 人`:''].filter(Boolean).join('；'));
+  const noAcc=list.length?mt.filter(t=>!t.acc&&!t.o).length:0;
   applyFold('list',!mt.length,!mt.length?'':noAcc?`${noAcc} 笔还没选账户`:`${mt.length} 笔`,noAcc);
   $('csv').hidden=!downloads||!txs.length;
   $('go').disabled=busy||!isReady()||!sample;
-  $('hand').disabled=$('addacc').disabled=$('addbill').disabled=!isReady();
+  $('hand').disabled=$('addacc').disabled=$('addbill').disabled=$('addloan').disabled=!isReady();
 }
 
 // ---------- 保存 ----------
@@ -797,8 +853,11 @@ function toWrites(ops){
       const k='eit'.includes(o.type)&&o.type?o.type[0]:old?.k||'e',a='amount'in o?cents(o.amount):old?.a;
       if(!(a>0))continue;
       const cs=k==='i'?INC:EXP,c=k==='t'?'转账':cs.includes(o.cat)?o.cat:cs.includes(old?.c)?old.c:k==='i'?'其他收入':'其他';
-      const v={k,a,c,n:String(o.note??old?.n??'').slice(0,60),d:goodDate(o.date)?o.date:old?.d||today(),acc:'acc'in o?okAcc(o.acc):old?.acc||'',to:k==='t'?('to'in o?okAcc(o.to):old?.to||''):'',ts:old?.ts||Date.now()+n++};if(old?.b)v.b=old.b;if(old?.f)v.f=old.f;
-      ws.push(...txWrites(old,v));done.push(old?`改成 ${v.n||v.c} ${yuan(a)}（${[v.c,accs.get(v.acc)?.name].filter(Boolean).join('，')}）`:`${v.n||v.c} ${yuan(a)}`);
+      const v={k,a,c,n:String(o.note??old?.n??'').slice(0,60),d:goodDate(o.date)?o.date:old?.d||today(),acc:'acc'in o?okAcc(o.acc):old?.acc||'',to:k==='t'?('to'in o?okAcc(o.to):old?.to||''):'',ts:old?.ts||Date.now()+n++};if(old?.b)v.b=old.b;if(old?.f)v.f=old.f;if((o.noacc||old?.o)&&!v.acc&&LOAN.includes(c))v.o=1;
+      ws.push(...txWrites(old,v));
+      if(!old&&LOAN.includes(c)&&v.n){const was=loans([...cur.values()]).get(v.n),id='~'+n;cur.set(id,{...v,id});const p=loans([...cur.values()]).get(v.n);
+        done.push(c==='借出'?(v.o?`${v.n}欠你 ${yuan(p.rec)}`:`借给${v.n} ${yuan(a)}，现在欠你 ${yuan(p.rec)}`):c==='借入'?(v.o?`你欠${v.n} ${yuan(p.pay)}`:`跟${v.n}借 ${yuan(a)}，现在欠他 ${yuan(p.pay)}`):c==='收回借款'?`${v.n}还你 ${yuan(a)}，${p.rec?`还欠 ${yuan(p.rec)}`:was?.rec?'还清了':'之前没记过这笔借款'}`:`还给${v.n} ${yuan(a)}，${p.pay?`还欠他 ${yuan(p.pay)}`:was?.pay?'还清了':'之前没记过这笔借款'}`);continue}
+      done.push(old?`改成 ${v.n||v.c} ${yuan(a)}（${[v.c,accs.get(v.acc)?.name].filter(Boolean).join('，')}）`:`${v.n||v.c} ${yuan(a)}`);
     }
   }
   return {ws,done,says};
@@ -810,13 +869,16 @@ function answer(q){
     const a=accs.get(q.acc);if(a){const b=bal(q.acc);return debt(a.kind)?`${a.name} 待还 ${yuan(-b)}。`:`${a.name} 还有 ${yuan(b)}。`}
     const t=f=>list.filter(f).reduce((s,a)=>s+bal(a.id),0),r=t(a=>!debt(a.kind)&&a.res);
     return `手头的钱 ${yuan(t(a=>!debt(a.kind)&&!a.res))}${r?`，备用钱 ${yuan(r)}`:''}。`}
+  if(q.what==='loan'){const L=[...loans(txs).values()],k=q.mine?'pay':'rec',w=String(q.word||''),l=L.filter(p=>p[k]&&(!w||p.n===w)).sort((a,b)=>b[k]-a[k]),T=yuan(l.reduce((s,p)=>s+p[k],0));
+    if(w)return l.length?(q.mine?`你欠${w} ${T}。`:`${w}欠你 ${T}。`):q.mine?`你不欠${w}钱。`:`${w}不欠你钱。`;
+    return l.length?`${q.mine?'你欠':'欠你钱的有'} ${l.length} 人，共 ${T}：${l.map(p=>`${p.n} ${yuan(p[k])}`).join('，')}。`:q.mine?'你没有欠别人钱。':'没有人欠你钱。'}
   if(q.what==='due'){const w=dueList(today().slice(0,7)).filter(x=>!x.ok);return w.length?`还有 ${w.length} 笔，共 ${yuan(w.reduce((s,x)=>s+x.v,0))}：${w.map(x=>`${x.day?(x.day>=31?'月底':x.day+' 日'):''} ${x.name} ${yuan(x.v)}`.trim()).join('，')}。`:'这个月都付了。'}
   const m=today().slice(0,7),from=goodDay(q.from)?q.from:m+'-01',to=goodDay(q.to)?q.to:m+'-31';
   const when=from===to?`${+from.slice(5,7)} 月 ${+from.slice(8)} 日`:from.slice(8)==='01'&&+to.slice(8)>=28&&from.slice(0,7)===to.slice(0,7)?`${+from.slice(5,7)} 月`:`${+from.slice(5,7)}/${+from.slice(8)} 到 ${+to.slice(5,7)}/${+to.slice(8)}`;
   const inR=txs.filter(t=>t.d>=from&&t.d<=to),sum=a=>a.reduce((s,t)=>s+t.a,0);
-  if(q.what==='income'){const c=INC.includes(q.cat)?q.cat:'',a=inR.filter(t=>t.k==='i'&&(!c||t.c===c));return a.length?`${when}${c&&c!=='其他收入'?`${c}收入`.replace('收入收入','收入'):c||'收入'} ${yuan(sum(a))}，${a.length} 笔。`:`${when}还没有${c?c+'这类':''}收入。`}
+  if(q.what==='income'){const c=INC.includes(q.cat)?q.cat:'',a=inR.filter(t=>t.k==='i'&&(c?t.c===c:!isLoan(t)));return a.length?`${when}${c&&c!=='其他收入'?`${c}收入`.replace('收入收入','收入'):c||'收入'} ${yuan(sum(a))}，${a.length} 笔。`:`${when}还没有${c?c+'这类':''}收入。`}
   const cat=EXP.includes(q.cat)?q.cat:'',word=String(q.word||'').slice(0,20),acc=accs.has(q.acc)?q.acc:'';
-  const a=inR.filter(t=>t.k==='e'&&(!cat||t.c===cat)&&(!word||(t.n||'').includes(word))&&(!acc||t.acc===acc)),d=a.filter(t=>!FIX.includes(t.c));
+  const a=inR.filter(t=>t.k==='e'&&(cat?t.c===cat:!isLoan(t))&&(!word||(t.n||'').includes(word))&&(!acc||t.acc===acc)),d=a.filter(t=>!FIX.includes(t.c));
   const who=[acc&&accs.get(acc).name,cat,word&&`“${word}”`].filter(Boolean).join(' ');
   if(!a.length)return `${when}${who}还没有花销。`;
   if(who)return `${when}${who} 花了 ${yuan(sum(a))}，${a.length} 笔。`;
@@ -842,7 +904,7 @@ async function send(){
         if($('say').value.trim()===text)$('say').value='';
         const neg=[...new Set(ws.filter(w=>w.t==='tx'&&w.v&&w.v.k!=='i'&&w.v.acc).map(w=>w.v.acc))].filter(i=>accs.has(i)&&!debt(accs.get(i).kind)&&balOf(i)<0);
         say([ask,...neg.map(i=>`${accs.get(i).name} 记完变成 ${yuan(balOf(i))}，余额对不上，核对一下。`)].filter(Boolean).join(' '));
-        const miss=accs.size?ws.filter(w=>w.t==='tx'&&w.v&&!w.v.acc).map(w=>w.id):[];
+        const miss=accs.size?ws.filter(w=>w.t==='tx'&&w.v&&!w.v.acc&&!w.v.o).map(w=>w.id):[];
         if(miss.length&&!document.querySelector('dialog[open]')){$('say').blur();openPay('tx',miss[0],miss.slice(1))}
       }
     }else if(says.length){if($('say').value.trim()===text)$('say').value='';say(ask)}else say(ask||'没听出金额，换个说法，或点“手动记”。');
@@ -918,7 +980,8 @@ $('ftx').onsubmit=e=>{e.preventDefault();
   if(!(a>0))return $('xe').textContent='金额要大于 0。';
   if(!goodDate(v.d))return $('xe').textContent='选一下日期。';
   if(v.k==='t'&&(!v.acc||!v.to||v.acc===v.to))return $('xe').textContent='转账要选两个不同的账户。';
-  const o={...v,a,c:v.k==='t'?'转账':v.c,to:v.k==='t'?v.to:'',ts:edTx?.ts||Date.now()};if(edTx?.b)o.b=edTx.b;if(edTx?.f)o.f=edTx.f;
+  if(isLoan(v)&&!v.n)return $('xe').textContent='备注里写一下是谁。';
+  const o={...v,a,c:v.k==='t'?'转账':v.c,to:v.k==='t'?v.to:'',ts:edTx?.ts||Date.now()};if(edTx?.b)o.b=edTx.b;if(edTx?.f)o.f=edTx.f;if(isLoan(o)&&!o.acc)o.o=1;
   $('dtx').close();commit(txWrites(edTx,o),edTx?'改好了':'记好了');
 };
 $('xdel').onclick=()=>{$('dtx').close();commit([{t:'tx',m:edTx.m,id:edTx.id,v:null}],'删掉了')};
@@ -946,7 +1009,7 @@ function openBill(id,draft){
   const v=draft||(b?{n:b.name,a:String(b.a/100),d:b.day||'',acc:b.acc,c:b.cat}:{n:'',a:'',d:'',acc:'',c:'其他'});
   $('tbl').textContent=b?'改这一项':'每月要付';$('bdel').hidden=!b;const ps=b?paid({...b,id},all(),view):[],sk=!!b?.skip?.[view],ok=ps.length>0||sk;$('bstat').hidden=!b;$('bst').innerHTML=`${+view.slice(5)} 月：<b class="${ok?'y':''}">${ok?'已付':'还没付'}</b>${ps.length?' '+yuan(ps.reduce((s,t)=>s+t.a,0)):sk?'（没扣余额）':''}`;$('bskip').hidden=ps.length>0;$('bskip').textContent=sk?'改回没付':'标成已付，不扣余额';$('bquick').hidden=!!b;
   const have=new Set(billList().flatMap(x=>[x.name,x.cat]));$('bquick').innerHTML=BQ.filter(([n])=>!have.has(n)).map(([n,c])=>`<button type="button" data-n="${n}" data-c="${c}">${n}</button>`).join('');
-  $('bn').value=v.n;$('ba').value=v.a;$('bd').innerHTML=opts(DAYS,String(v.d||''));$('bacc').innerHTML=opts([['','付的时候再选'],...accList().filter(a=>a.kind!=='l').map(a=>[a.id,a.name])],v.acc);$('bc').innerHTML=opts(EXP.map(x=>[x,x]),v.c);$('be').textContent='';$('dbl').showModal();
+  $('bn').value=v.n;$('ba').value=v.a;$('bd').innerHTML=opts(DAYS,String(v.d||''));$('bacc').innerHTML=opts([['','付的时候再选'],...accList().filter(a=>a.kind!=='l').map(a=>[a.id,a.name])],v.acc);$('bc').innerHTML=opts(EXP.filter(x=>!LOAN.includes(x)).map(x=>[x,x]),v.c);$('be').textContent='';$('dbl').showModal();
 }
 $('bquick').onclick=e=>{const b=e.target.closest('[data-n]');if(b){$('bn').value=b.dataset.n;$('bc').value=b.dataset.c;$('ba').focus()}};
 $('fbl').onsubmit=e=>{e.preventDefault();
@@ -973,9 +1036,13 @@ function payBill(id,a,acc,keep){
   return commit(ws,`${b.name} ${yuan(a)} 已付，${accs.get(acc).name} ${debt(accs.get(acc).kind)?'待还 '+yuan(-balOf(acc)+a):'还剩 '+yuan(balOf(acc)-a)}`);
 }
 function openPay(type,id,rest=[]){
+  if(type==='loan'){const mine=rest,p=loans(all()).get(id),a=mine?p?.pay:p?.rec;if(!a)return;
+    payS={type,id,rest:[],sel:'',inc:!mine,force:false,mine};
+    $('tpay').textContent=mine?`还给${id}，用哪个付？`:`${id}还我，存到哪个账户？`;$('lpa').hidden=false;$('pa').value=String(a/100);$('lpk').hidden=$('pskip').hidden=true;$('pk').checked=false;
+    $('pok').textContent=mine?'确认付款':'存入';$('pe').textContent='';drawPay();$('dpay').showModal();return}
   const t=type==='tx'?all().find(x=>x.id===id):null,b=type==='bill'?bills.get(id):null,c=type==='card'?accs.get(id):null;
   if(!t&&!b&&!c)return;
-  const a=t?t.a:b?b.a:Math.max(0,-balOf(id)),name=t?t.n||t.c:b?b.name:c.name;
+  const a=t?t.a:b?b.a:Math.max(0,-balOf(id)),name=t?isLoan(t)&&t.n?loanName(t):t.n||t.c:b?b.name:c.name;
   payS={type,id,rest,sel:b&&accs.has(b.acc)?b.acc:'',inc:t?.k==='i',force:false};
   $('tpay').textContent=payS.inc?`${name} ${yuan(a)}，存到哪个账户？`:t?`${name} ${yuan(a)}，用哪个付的？`:b?`${name}，用哪个付？`:`还${name}，用哪个付？`;
   $('lpa').hidden=!!t;$('pa').value=String(a/100);$('lpk').hidden=!b;$('pk').checked=false;$('pskip').hidden=!b;
@@ -985,7 +1052,7 @@ const payAmt=()=>payS.type==='tx'?all().find(x=>x.id===payS.id)?.a||0:cents($('p
 function drawPay(){
   const a=payAmt()||0,t=payS.type==='tx'?all().find(x=>x.id===payS.id):null,cat=payS.type==='bill'?bills.get(payS.id).cat:'';
   // 还贷款、还信用卡不列信用卡；别的花销可以用信用卡付
-  const noCard=payS.type==='card'||payS.inc||t?.k==='t'||['分期还款','车贷','房贷'].includes(cat);
+  const noCard=payS.type==='card'||payS.type==='loan'||t&&isLoan(t)||payS.inc||t?.k==='t'||['分期还款','车贷','房贷'].includes(cat);
   const L=accList().filter(x=>x.kind!=='l'&&x.id!==payS.id&&x.id!==t?.to&&!(noCard&&x.kind==='c')).map(x=>({...x,bal:balOf(x.id)}));
   const ok=x=>payS.inc||x.kind==='c'||x.bal>=a,rank=x=>x.kind==='c'?1:x.res?2:0;
   const good=L.filter(ok).sort((x,y)=>rank(x)-rank(y)||y.bal-x.bal),low=L.filter(x=>!ok(x)).sort((x,y)=>y.bal-x.bal);
@@ -1008,20 +1075,22 @@ $('fpay').onsubmit=e=>{e.preventDefault();
     return $('pe').textContent=`余额不够：${x.name} 只有 ${yuan(balOf(sel))}，还差 ${yuan(gap)}。换一个账户，或先把它的余额改对。`;
   }
   $('dpay').close();
-  if(type==='bill')payBill(id,a,sel,$('pk').checked);
+  if(type==='loan'){const m=payS.mine,p=loans(all()).get(id),l=Math.max(0,(m?p.pay:p.rec)-a);commit(txWrites(null,{k:m?'e':'i',a,c:m?'还给别人':'收回借款',n:id,d:today(),acc:sel,to:'',ts:Date.now()}),`${m?`还给${id}`:`${id}还你`} ${yuan(a)}，${l?'还欠 '+yuan(l):'还清了'}`)}
+  else if(type==='bill')payBill(id,a,sel,$('pk').checked);
   else if(type==='card')commit(txWrites(null,{k:'t',a,c:'转账',n:'还'+accs.get(id).name,d:today(),acc:sel,to:id,ts:Date.now()}),`${accs.get(id).name} 还了 ${yuan(a)}，${x.name} 还剩 ${yuan(balOf(sel)-a)}`);
   else{const t=all().find(y=>y.id===id);if(t){const {id:i,m,...v}=t;commit([{t:'tx',m,id:i,v:{...v,acc:sel}}],payS.inc?`已存入 ${x.name}`:`已从 ${x.name} 扣 ${yuan(a)}`).then(()=>{const n=rest.find(k=>all().some(y=>y.id===k&&!y.acc));if(n)openPay('tx',n,rest.filter(k=>k!==n))})}}
 };
 $('pskip').onclick=()=>{const b=bills.get(payS.id);$('dpay').close();commit([{t:'bill',id:payS.id,v:{...b,skip:{...b.skip,[view]:true}}}],b.name+' 标成已付，余额没动')};
 for(const b of document.querySelectorAll('[data-close]'))b.onclick=()=>b.closest('dialog').close();
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-tx],[data-acc],[data-bill],[data-pay],[data-repay],[data-choose]');if(!b)return;
+  const b=e.target.closest('[data-loan],[data-back],[data-give],[data-tx],[data-acc],[data-bill],[data-pay],[data-repay],[data-choose]');if(!b)return;
+  if(b.dataset.back)return openPay('loan',b.dataset.back,false);if(b.dataset.give)return openPay('loan',b.dataset.give,true);if(b.dataset.loan)return openTx(b.dataset.loan);
   if(b.dataset.choose)return openPay('tx',b.dataset.choose);
   if(b.dataset.repay)return openPay('card',b.dataset.repay);
   if(b.dataset.bill)return openBill(b.dataset.bill);if(b.dataset.pay)return pay(b.dataset.pay);
   if(b.dataset.tx)openTx(b.dataset.tx);else openAcc(b.dataset.acc);
 });
-$('hand').onclick=()=>openTx();$('addacc').onclick=()=>openAcc();
+$('hand').onclick=()=>openTx();$('addacc').onclick=()=>openAcc();$('addloan').onclick=()=>openTx(null,{k:'e',a:'',c:'借出',n:'',d:today(),acc:'',to:''});
 const shift=n=>{const d=new Date(Date.UTC(+view.slice(0,4),+view.slice(5)-1+n,1));view=d.toISOString().slice(0,7);render()};
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
 $('csv').onclick=async()=>{
