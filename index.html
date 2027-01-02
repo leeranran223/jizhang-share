@@ -69,6 +69,8 @@ main{display:grid;gap:36px;padding-block:28px 110px}
 .bar{display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:10px;align-items:center;padding:5px 0}
 .bar i{display:block;height:14px;background:var(--red);min-width:2px}.bar.fix i{background:var(--soft)}.bar.in i{background:var(--in)}
 .cats{margin-top:28px}
+.hbal{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 0;color:var(--soft)}.hbal b{font-size:30px;color:var(--ink)}.htop{position:sticky;top:-20px;background:var(--bg);padding:10px 0;margin:0}
+.hrow{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 2px;text-align:left}.hrow small{display:block;color:var(--soft);font-size:14px}.hrow>span:last-child{text-align:right;white-space:nowrap}.hrow b{font-size:19px}div.hrow{color:var(--soft)}#hmore{margin-top:14px;width:100%}
 .empty{color:var(--soft);border-top:1px solid var(--line);padding:16px 0;margin:0}
 </style>
 <main class="wrap">
@@ -114,7 +116,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 15</p>
+    <p class="hint" id="ver">朋友版 16</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -143,6 +145,12 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
   <p class="err" id="le"></p>
   <div class="act"><button type="button" id="ldel">删除</button><button type="button" data-close>取消</button><button class="ok">保存</button></div>
 </form></dialog>
+<dialog id="dhi" aria-labelledby="thi">
+  <h2 id="thi"></h2>
+  <p class="hbal"><span id="hbl"></span><b class="num" id="hbv"></b></p>
+  <div class="act htop"><button type="button" id="hed">改账户</button><button type="button" data-close class="ok">关闭</button></div>
+  <div id="hlist"></div><button type="button" id="hmore" hidden>再看更早的</button>
+</dialog>
 <dialog id="dac" aria-labelledby="tac"><form id="fac" novalidate>
   <h2 id="tac">账户</h2>
   <div class="quick" id="quick"></div>
@@ -427,6 +435,7 @@ function localParse(raw,ctx){
     const A=pickName(accounts,coreOf),B=pickName(bills,b=>bare(b.name));
     const am=amounts(mask(t).s),mon=(n=>{const d=new Date(today.slice(0,7)+'-01T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)});
     // 查账
+    if(A&&!am.length&&/流水|明细|历史|变动|变更|变化|记录|进出/.test(t)&&!/删|改|花|消费|支出|收入/.test(t))return [{op:'query',what:'history',acc:A.x.id}];
     // “老李还清了”是他把钱还了，不是删记录
     if(!am.length&&!B&&!/[，,]/.test(t)&&!/删/.test(t)&&loan(dateOf(mask(t).s).s))return null;
     if(!am.length&&!A&&/欠我|谁欠|我.{0,4}欠|欠谁|欠别人|借出去|借给/.test(t)&&/多少|谁|哪些|几个|吗/.test(t))
@@ -789,6 +798,7 @@ function render(){
       +(!t.acc&&!t.o&&list.length?`<div class="pick"><span>还没${t.k==='i'?'入账':'扣款'}</span><button data-choose="${esc(t.id)}">选账户</button></div>`:'')+'</div>';
   }
   $('list').innerHTML=h||`<p class="empty">${isReady()?'这个月还没有记录。':'正在读取…'}</p>`;
+  if($('dhi').open)drawHist();
   applyFold('accs',!list.length,list.length?`${list.length} 个，手头的钱 ${yuan(own)}`:'');
   const wait=due.filter(x=>!x.ok),now=cur?wait.filter(x=>x.day&&dueDay(x.day,view)<=+today().slice(8)):[];
   applyFold('bills',!due.length,!due.length?'':now.length?`${now.map(x=>x.name).join('、')} 到期了`:wait.length?`还有 ${wait.length} 笔，${yuan(left)}`:'这个月都付了',now.length);
@@ -799,6 +809,38 @@ function render(){
   $('go').disabled=busy||!isReady()||!sample;
   $('hand').disabled=$('addacc').disabled=$('addbill').disabled=$('addloan').disabled=!isReady();
 }
+
+// ---------- 一个账户的进出 ----------
+let hiId='',hiN=60,hiNext='';
+// 每次直接改余额，留一条记录：什么时候改的、差多少
+const withAdj=(old,v)=>{if(!old)return v;const d=v.base-(old.base||0),a=[...(old.adj||[])];if(d)a.push({ts:Date.now(),d:today(),v:d});return a.length?{...v,adj:a.slice(-100)}:v};
+function history(id){
+  const a=accs.get(id),txs=all(),nm=i=>accs.get(i)?.name||(i?'已删除的账户':'没选账户');if(!a)return null;
+  const ev=txs.filter(t=>t.acc===id||t.k==='t'&&t.to===id).map(t=>{
+    const inn=t.acc!==id,same=t.k==='t'&&t.acc===t.to,v=same?0:t.k==='i'||inn?t.a:-t.a;
+    return {id:t.id,d:t.d,ts:t.ts||0,v,n:t.k==='t'?inn?debt(a.kind)?`从 ${nm(t.acc)} 还款`:`从 ${nm(t.acc)} 转来`:debt(accs.get(t.to)?.kind)?`还 ${nm(t.to)}`:`转到 ${nm(t.to)}`:isLoan(t)&&t.n?loanName(t):t.n||t.c,c:t.k==='t'?'':t.c}});
+  for(const x of a.adj||[])ev.push({d:x.d,ts:x.ts,v:x.v,n:'直接改了余额',c:'',adj:true});
+  ev.sort((x,y)=>x.d.localeCompare(y.d)||x.ts-y.ts);
+  let b=(a.base||0)-(a.adj||[]).reduce((s,x)=>s+x.v,0);const first=b;for(const e of ev){b+=e.v;e.b=b}
+  return {a,ev:ev.reverse(),first,now:b};
+}
+function drawHist(){
+  const h=history(hiId);if(!h)return $('dhi').close();
+  const c=debt(h.a.kind),s=c?-1:1,sh=v=>yuan(v*s||0);
+  $('thi').textContent=h.a.name;$('hbl').textContent=c?'现在待还':'现在余额';$('hbv').textContent=sh(h.now);
+  let m='',o='';
+  for(const e of h.ev.slice(0,hiN)){
+    if(e.d.slice(0,7)!==m){m=e.d.slice(0,7);const L=h.ev.filter(x=>x.d.startsWith(m)&&!x.adj),i=L.reduce((s,x)=>s+Math.max(0,x.v),0),u=L.reduce((s,x)=>s+Math.max(0,-x.v),0);
+      o+=`<div class="day"><span>${m.slice(0,4)} 年 ${+m.slice(5)} 月</span><span class="num">${c?`刷 ${yuan(u)}，还 ${yuan(i)}`:`进 ${yuan(i)}，出 ${yuan(u)}`}</span></div>`}
+    const body=`<span>${esc(e.n)}<small>${+e.d.slice(5,7)} 月 ${+e.d.slice(8)} 日${e.c&&e.c!==e.n?'，'+esc(e.c):''}</small></span><span><b class="num ${e.v>0?'inc':''}">${e.v>0?'+':e.v<0?'−':''}${yuan(Math.abs(e.v))}</b><small class="num">${c?'待还':'余额'} ${sh(e.b)}</small></span>`;
+    o+=e.adj?`<div class="hrow">${body}</div>`:`<button type="button" class="hrow" data-tx="${esc(e.id)}">${body}</button>`;
+  }
+  if(h.ev.length<=hiN)o+=`<div class="hrow"><span>开始记账时</span><span><b class="num">${sh(h.first)}</b></span></div>`;
+  $('hlist').innerHTML=o;$('hmore').hidden=h.ev.length<=hiN;
+}
+function openHist(id){if(!accs.has(id))return;hiId=id;hiN=60;drawHist();if(!$('dhi').open)$('dhi').showModal();$('dhi').scrollTop=0}
+$('hed').onclick=()=>openAcc(hiId);
+$('hmore').onclick=()=>{hiN+=100;drawHist()};
 
 // ---------- 保存 ----------
 // 写入单位：{t:'tx',m,id,v} 或 {t:'acc',id,v}，v 为 null 表示删除
@@ -833,6 +875,7 @@ function toWrites(ops){
   let n=0;
   for(const o of Array.isArray(ops)?ops.slice(0,40):[]){
     if(!o||typeof o!=='object')continue;
+    if(o.op==='query'&&o.what==='history'){const a=accs.get(o.acc);says.push(a?`打开了 ${a.name} 的进出记录。`:'说一下是哪个账户。');if(a)hiNext=o.acc;continue}
     if(o.op==='query'){says.push(answer(o));continue}
     if(o.op==='delAccount'){const a=accs.get(o.id);if(!a)continue;const b=(a.base||0)+flow(o.id,all());ws.push({t:'acc',id:o.id,v:null});done.push(`删掉账户 ${a.name}（${debt(a.kind)?'待还':'余额'} ${yuan(debt(a.kind)?-b:b)}）`);continue}
     if(o.op==='delBill'){const b=bills.get(o.id);if(!b)continue;ws.push({t:'bill',id:o.id,v:null});done.push(`以后不再列 ${b.name}`);continue}
@@ -849,7 +892,7 @@ function toWrites(ops){
     if(o.op==='account'){
       const id=okAcc(o.id)||uid('a'),old=accs.get(id),f=flow(id,all()),b=o.balance==null&&old?(debt(old.kind)?-1:1)*((old.base||0)+f):cents(o.balance),day=Math.round(+(o.day??old?.day)||0),kind=old?.kind||(KIND[o.kind]?o.kind:'d'),name=old?.name||String(o.name||'').slice(0,20);
       if(isNaN(b)||!name)continue;
-      ws.push({t:'acc',id,v:{name,kind,use:old?.use||'',res:!!old?.res,day:kind==='c'&&day>=1&&day<=31?day:0,base:(debt(kind)?-b:b)-f,ts:old?.ts||Date.now()+n++}});done.push(o.balance==null?`${name} ${dayText(day)}还`:`${name}${debt(kind)?'待还':'余额'} ${yuan(b)}`);
+      ws.push({t:'acc',id,v:withAdj(old,{name,kind,use:old?.use||'',res:!!old?.res,day:kind==='c'&&day>=1&&day<=31?day:0,base:(debt(kind)?-b:b)-f,ts:old?.ts||Date.now()+n++})});done.push(o.balance==null?`${name} ${dayText(day)}还`:`${name}${debt(kind)?'待还':'余额'} ${yuan(b)}`);
     }else if(o.op==='bill'){
       const old=bills.get(o.id),a='amount'in o?cents(o.amount):old?.a,name=String(o.newName||o.name||old?.name||'').trim().slice(0,20),day=Math.round(+(o.day??old?.day)||0);
       if(!(a>0)||!name)continue;
@@ -919,7 +962,7 @@ async function send(){
       }
     }else if(says.length){if($('say').value.trim()===text)$('say').value='';say(ask)}else say(ask||'没听出金额，换个说法，或点“手动记”。');
   }catch(e){say(WHY[e?.code]||'没听懂这句，再试一次，或点“手动记”。')}
-  busy=false;$('go').textContent='记上';render();
+  busy=false;$('go').textContent='记上';render();if(hiNext){const i=hiNext;hiNext='';if(!document.querySelector('dialog[open]'))openHist(i)}
 }
 $('form').onsubmit=e=>{e.preventDefault();send()};
 $('say').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&e.keyCode!==229){e.preventDefault();send()}};
@@ -1037,7 +1080,7 @@ $('fac').onsubmit=e=>{e.preventDefault();
   if(isNaN(b))return $('ae').textContent='余额只填数字。';
   if(!edAcc&&/借呗|微粒贷|有钱花|借条|[车房]贷|分期/.test(name)){$('dac').close();openBill(null,{n:name,a:b?String(Math.abs(b)/100):'',d:'',acc:'',c:/车贷|汽车/.test(name)?'车贷':/房贷/.test(name)?'房贷':'分期还款'});$('be').textContent='每月还的贷款记在“每月要付”里，填当月要还的金额。';return}
   const id=edAcc||uid('a');$('dac').close();
-  commit([{t:'acc',id,v:{name,kind,use:$('au').value.trim().slice(0,40),res:!debt(kind)&&$('ar').checked,day:kind==='c'?+$('ad').value||0:0,base:(debt(kind)?-b:b)-flow(id,all()),ts:accs.get(id)?.ts||Date.now()}}],edAcc?'账户改好了':'账户加好了');
+  commit([{t:'acc',id,v:withAdj(accs.get(id),{name,kind,use:$('au').value.trim().slice(0,40),res:!debt(kind)&&$('ar').checked,day:kind==='c'?+$('ad').value||0:0,base:(debt(kind)?-b:b)-flow(id,all()),ts:accs.get(id)?.ts||Date.now()})}],edAcc?'账户改好了':'账户加好了');
 };
 $('adel').onclick=()=>{$('dac').close();commit([{t:'acc',id:edAcc,v:null}],'账户删掉了，明细还在')};
 function openBill(id,draft){
@@ -1124,7 +1167,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.choose)return openPay('tx',b.dataset.choose);
   if(b.dataset.repay)return openPay('card',b.dataset.repay);
   if(b.dataset.bill)return openBill(b.dataset.bill);if(b.dataset.pay)return pay(b.dataset.pay);
-  if(b.dataset.tx)openTx(b.dataset.tx);else openAcc(b.dataset.acc);
+  if(b.dataset.tx)openTx(b.dataset.tx);else openHist(b.dataset.acc);
 });
 $('hand').onclick=()=>openTx();$('addacc').onclick=()=>openAcc();$('addloan').onclick=()=>openLoan();
 const shift=n=>{const d=new Date(Date.UTC(+view.slice(0,4),+view.slice(5)-1+n,1));view=d.toISOString().slice(0,7);render()};
