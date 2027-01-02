@@ -112,7 +112,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 10</p>
+    <p class="hint" id="ver">朋友版 11</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -302,6 +302,30 @@ function localParse(raw,ctx){
     let n=s.replace(/[\uE000-\uE0ff]/g,' ').replace(/¥?\d+(\.\d+)?元/g,' ').trim();
     for(let i=0;i<4;i++)n=n.replace(EDGE1,'').replace(EDGE2,'').trim();
     return n.replace(/\s+/g,' ').slice(0,30);
+  }
+
+  // ---- 算式 ----
+  // “超市15+20”“超市15加20”是一笔 35；“打车32+吃面25”是两笔
+  {
+    const NUM='\\d+(?:\\.\\d+)?元?',word=x=>!!note(mask(x).s.replace(/[\uE000-\uE0ff]/g,' ').replace(/\d+(\.\d+)?元?/g,' ').replace(/(进|到|存|入|一共|总共|合计|等于|=)+/g,' '));
+    const SEP=/[，。；、;！!？?\n]/;
+    text=text.replace(/＋/g,'+').replace(/＝/g,'=').replace(/[×✕]/g,'*')
+      .replace(/满\d+元?[减送]\d+元?(?=.*\d)/g,' ').replace(/(?<!\d)1\+1(?![\d.])(?=.*\d)/g,' ');
+    text=text.replace(new RegExp('(?<![\\d.A-Za-z满-])'+NUM+'(?:\\s*[，,]?\\s*(?:\\+|加上?|减去?|-|\\*|[xX](?=\\s*\\d)|乘以?)\\s*'+NUM+')+(?![\\d.])','g'),(m,off,whole)=>{
+      const rest=whole.slice(off+m.length),tk=m.replace(/元|\s|[，,]/g,'').replace(/加上?/g,'+').replace(/减去?/g,'-').replace(/乘以?|x/gi,'*').match(/\d+(?:\.\d+)?|[-+*]/g);
+      if(m==='1+1'||/^\s*([号日月点]|年(?!货))/.test(rest)||tk.filter(x=>x==='-').length>1||tk.includes('-')&&/-/.test(rest.slice(0,1)))return m;
+      const before=whole.slice(0,off).split(SEP).pop(),after=rest.split(SEP)[0];
+      // 两边各有各的东西：“超市15加20打车”，分开记
+      if(!/[-*]/.test(tk.join(''))&&word(before)&&word(after)&&!/^\s*(配送费|运费|打包费|小费|服务费|手续费)/.test(after)){const i=Math.max(m.lastIndexOf('+'),m.lastIndexOf('加'));
+        if(i>0)return m.slice(0,i).replace(/[，,\s]+$/,'')+'，'+m.slice(i+1).replace(/^上/,'')}
+      const sum=[];let op='+';
+      for(const x of tk){if(/^[-+*]$/.test(x)){op=x;continue}const v=+x;if(op==='*')sum.push(sum.pop()*v);else sum.push(op==='-'?-v:v)}
+      const v=Math.round(sum.reduce((a,b)=>a+b,0)*100)/100;
+      return v>0?v+'元':m});
+    text=text.replace(/(\d元?)\s*(?:\+|加(?!油|班|餐|购|湿|热|速|盟|工|拿大|个|了|在|到|入|上))\s*(?=[^\d\s+])/g,'$1，').replace(/(\d元?)\s*\+\s*$/,'$1').replace(/^\s*\+\s*(?=\d)/,'');
+    // “…一共35”“=35”：前面加起来正好是它，就是报个总数，不再记一笔
+    const tot=text.match(/[，,]?\s*(?:=|等于|一共是?|总共是?|合计|共)\s*(\d+(?:\.\d+)?)元?\s*[。！!]?\s*$/);
+    if(tot){const head=text.slice(0,tot.index),am=amounts(mask(head).s);if(am.length&&Math.abs(am.reduce((a,x)=>a+x.v,0)-tot[1])<.005)text=head}
   }
 
   // ---- 拆小句 ----
