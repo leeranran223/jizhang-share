@@ -114,7 +114,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 14</p>
+    <p class="hint" id="ver">朋友版 15</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -123,7 +123,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
 
 <dialog id="dtx" aria-labelledby="ttx"><form id="ftx" novalidate>
   <h2 id="ttx">改这笔</h2>
-  <label>类型<select id="xk"><option value="e">支出</option><option value="i">收入</option><option value="t">转账、还款或借入</option></select></label>
+  <label>类型<select id="xk"><option value="e">支出</option><option value="i">收入</option><option value="t">转账、还信用卡</option></select></label>
   <label>金额（元）<input id="xa" inputmode="decimal" autocomplete="off"></label>
   <label id="lc">分类<select id="xc"></select></label>
   <label><span id="lacc">账户</span><select id="xacc"></select></label>
@@ -132,6 +132,16 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
   <label>日期<input id="xd" type="date"></label>
   <p class="err" id="xe"></p>
   <div class="act"><button type="button" id="xdel">删除</button><button type="button" data-close>取消</button><button class="ok">保存</button></div>
+</form></dialog>
+<dialog id="dln" aria-labelledby="tln"><form id="fln" novalidate>
+  <h2 id="tln">借钱记一笔</h2>
+  <label>怎么回事<select id="lk"><option value="借出">我借给别人</option><option value="收回借款">别人还我</option><option value="借入">我跟别人借</option><option value="还给别人">我还给别人</option></select></label>
+  <label>谁<input id="ln" autocomplete="off" maxlength="20" list="lnames"></label><datalist id="lnames"></datalist>
+  <label>多少钱（元）<input id="la" inputmode="decimal" autocomplete="off"></label>
+  <label><span id="lnacc">从哪个账户出</span><select id="lac"></select></label>
+  <label>日期<input id="ld" type="date"></label>
+  <p class="err" id="le"></p>
+  <div class="act"><button type="button" id="ldel">删除</button><button type="button" data-close>取消</button><button class="ok">保存</button></div>
 </form></dialog>
 <dialog id="dac" aria-labelledby="tac"><form id="fac" novalidate>
   <h2 id="tac">账户</h2>
@@ -962,12 +972,39 @@ $('fsy').onsubmit=async e=>{e.preventDefault();
 // ---------- 手动编辑 ----------
 const opts=(a,v)=>a.map(([i,n])=>`<option value="${esc(i)}"${i===v?' selected':''}>${esc(n)}</option>`).join('');
 function txForm(c){
-  const k=$('xk').value,cs=k==='i'?INC:EXP;
+  const k=$('xk').value,cs=(k==='i'?INC:EXP).filter(x=>!LOAN.includes(x));
   $('xc').innerHTML=opts(cs.map(x=>[x,x]),cs.includes(c)?c:cs[0]);
   $('lc').hidden=k==='t';$('lto').hidden=k!=='t';$('lacc').textContent=k==='i'?'存到':k==='t'?'从':'用哪个付';
 }
+// 借钱单独一个表单，不跟支出收入混在一起
+let edLn=null;
+function loanForm(acc){
+  const c=$('lk').value,out=c==='借出'||c==='还给别人',old=c==='借出'||c==='借入';
+  $('lnacc').textContent=out?'从哪个账户出':'存到哪个账户';
+  $('lac').innerHTML=opts([['','选一下'],...accList().filter(a=>!debt(a.kind)||a.id===acc).map(a=>[a.id,a.name]),['-',old?'不动账户，以前就欠着的':'不动账户，只减欠款']],acc);
+}
+function openLoan(id){
+  const t=id?all().find(x=>x.id===id):null;edLn=t;
+  $('tln').textContent=t?'改这笔借钱':'借钱记一笔';$('ldel').hidden=!t;
+  $('lk').value=t?t.c:'借出';$('ln').value=t?t.n:'';$('la').value=t?String(t.a/100):'';$('ld').value=t?t.d:today();$('le').textContent='';
+  $('lnames').innerHTML=[...loans(all()).keys()].map(n=>`<option value="${esc(n)}">`).join('');
+  loanForm(t?t.acc||(t.o?'-':''):'');$('dln').showModal();
+}
+$('lk').onchange=()=>loanForm($('lac').value);
+$('ldel').onclick=()=>{$('dln').close();commit([{t:'tx',m:edLn.m,id:edLn.id,v:null}],'删掉了')};
+$('fln').onsubmit=e=>{e.preventDefault();
+  const c=$('lk').value,n=$('ln').value.trim().slice(0,20),a=cents($('la').value),acc=$('lac').value,d=$('ld').value,er=x=>{$('le').textContent=x};
+  if(!n)return er('写一下是谁。');
+  if(!(a>0))return er('金额要大于 0。');
+  if(!acc)return er('选一个账户。以前就欠着的，选最下面的“不动账户”。');
+  if(!goodDate(d))return er('选一下日期。');
+  const v={k:c==='借出'||c==='还给别人'?'e':'i',a,c,n,d,acc:acc==='-'?'':acc,to:'',ts:edLn?.ts||Date.now()};if(acc==='-')v.o=1;
+  const p=loans([...all().filter(t=>t.id!==edLn?.id),v]).get(n);
+  $('dln').close();commit(txWrites(edLn,v),`${edLn?'改好了':'记好了'}：${p.rec?`${n}欠你 ${yuan(p.rec)}`:p.pay?`你欠${n} ${yuan(p.pay)}`:`跟${n}两清了`}`);
+};
 function openTx(id,draft){
-  const t=id?all().find(x=>x.id===id):null,v=draft||(t?{...t,a:String(t.a/100)}:{k:'e',a:'',c:'餐饮',n:'',d:today(),acc:accList()[0]?.id||'',to:''});
+  const t=id?all().find(x=>x.id===id):null;if(t&&isLoan(t))return openLoan(id);
+  const v=draft||(t?{...t,a:String(t.a/100)}:{k:'e',a:'',c:'餐饮',n:'',d:today(),acc:accList()[0]?.id||'',to:''});
   edTx=t;$('ttx').textContent=t?'改这笔':'手动记一笔';$('xdel').hidden=!t;
   const a=[['','先不选'],...accList().map(x=>[x.id,x.name])];
   $('xk').value=v.k;txForm(v.c);$('xa').value=v.a;$('xacc').innerHTML=opts(a,v.acc);$('xto').innerHTML=opts(a,v.to);$('xn').value=v.n;$('xd').value=v.d;$('xe').textContent='';
@@ -980,8 +1017,7 @@ $('ftx').onsubmit=e=>{e.preventDefault();
   if(!(a>0))return $('xe').textContent='金额要大于 0。';
   if(!goodDate(v.d))return $('xe').textContent='选一下日期。';
   if(v.k==='t'&&(!v.acc||!v.to||v.acc===v.to))return $('xe').textContent='转账要选两个不同的账户。';
-  if(isLoan(v)&&!v.n)return $('xe').textContent='备注里写一下是谁。';
-  const o={...v,a,c:v.k==='t'?'转账':v.c,to:v.k==='t'?v.to:'',ts:edTx?.ts||Date.now()};if(edTx?.b)o.b=edTx.b;if(edTx?.f)o.f=edTx.f;if(isLoan(o)&&!o.acc)o.o=1;
+  const o={...v,a,c:v.k==='t'?'转账':v.c,to:v.k==='t'?v.to:'',ts:edTx?.ts||Date.now()};if(edTx?.b)o.b=edTx.b;if(edTx?.f)o.f=edTx.f;
   $('dtx').close();commit(txWrites(edTx,o),edTx?'改好了':'记好了');
 };
 $('xdel').onclick=()=>{$('dtx').close();commit([{t:'tx',m:edTx.m,id:edTx.id,v:null}],'删掉了')};
@@ -1090,7 +1126,7 @@ document.addEventListener('click',e=>{
   if(b.dataset.bill)return openBill(b.dataset.bill);if(b.dataset.pay)return pay(b.dataset.pay);
   if(b.dataset.tx)openTx(b.dataset.tx);else openAcc(b.dataset.acc);
 });
-$('hand').onclick=()=>openTx();$('addacc').onclick=()=>openAcc();$('addloan').onclick=()=>openTx(null,{k:'e',a:'',c:'借出',n:'',d:today(),acc:'',to:''});
+$('hand').onclick=()=>openTx();$('addacc').onclick=()=>openAcc();$('addloan').onclick=()=>openLoan();
 const shift=n=>{const d=new Date(Date.UTC(+view.slice(0,4),+view.slice(5)-1+n,1));view=d.toISOString().slice(0,7);render()};
 $('prev').onclick=()=>shift(-1);$('next').onclick=()=>shift(1);
 $('csv').onclick=async()=>{
