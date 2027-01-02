@@ -112,7 +112,7 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
     <div id="list"></div>
     <div class="cats"><h2>备份</h2><p class="hint" id="bkt"></p>
       <div class="act" style="margin-top:10px"><button id="save">备份账本</button><button id="load">恢复备份</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
-    <p class="hint" id="ver">朋友版 9</p>
+    <p class="hint" id="ver">朋友版 10</p>
     <div class="cats" id="sybox" hidden><h2 id="syh">和 Duet 看板同步</h2><p class="hint" id="syt">平时不用管。连上网后：① 这里点“复制给看板”，到 Claude 的看板里粘贴；② 看板里点“复制给手机版”，回到这里粘贴。</p>
       <div class="act" style="margin-top:10px"><button id="syout">复制给看板</button><button id="syin">粘贴看板的账本</button></div></div>
   </section>
@@ -175,6 +175,8 @@ dialog .chk{display:flex;align-items:center;gap:10px;min-height:44px;color:var(-
 <script>
 // 本地听懂口语：不联网，靠规则。输入一句话和账本内容，输出 {ops, ask}
 function localParse(raw,ctx){
+  // “上一笔记错了，应该是 30”：两个半句是一件事，别当成新的一笔
+  raw=String(raw).replace(/((?:刚才|刚刚|上一?笔|那一?笔)[^，,。；;\n]*?(?:错|不是|不对)[^，,。；;\n]*)[，,。]\s*(?:应该是|应该|改成|改为|是)/,'$1改成');
   const {accounts,bills,recent,all,today}=ctx;
   const CN={零:0,〇:0,一:1,二:2,两:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
   const UNIT={十:10,百:100,千:1000};
@@ -424,7 +426,11 @@ function localParse(raw,ctx){
     const ac=used(c,'a'),bl=used(c,'b');let s=c.s;
     // 改、删上一笔
     if(/刚才|刚刚|上一?笔|那笔/.test(s)&&/改|换|不是|删|去掉|不要|算错|记错|应该/.test(s)){
-      const t=recent[0];if(!t){asks.push('还没有可以改的记录。');continue}
+      let t=recent[0];if(!t){asks.push('还没有可以改的记录。');continue}
+      // 点名了是哪一笔（“刚才那笔奶茶”）就改那一笔；找不到宁可问，也不改错
+      const nm=(s.match(/(?:刚才|刚刚|上一?笔|那一?笔)(.*?)(?:改|换|不是|应该|删|去掉|不要|算错|记错)/)||[])[1],w=(nm||'').replace(/[\uE000-\uE0ff]/g,'').replace(/不对|有误|搞错|弄错|刚才|刚刚|上一?笔|那一?笔|这一?笔|记的|记录|金额|分类|类别|账户|日期|时间|时候|价格|钱|数|我|把|将|给|的|了|是|都|也|说|[\d.元块¥，,。\s]/g,'');
+      if(w){const x=(ctx.all&&ctx.all.length?ctx.all:recent).find(x=>x.n&&(x.n.includes(w)||w.includes(x.n)));
+        if(x)t=x;else if(!/^(这|那|一|笔|错|吧|呢|啊)+$/.test(w)){asks.push(`没找到“${w}”那一笔，点明细里那一行直接改也行。`);continue}}
       if(/删|去掉|不要/.test(s)){ops.push({op:'delete',id:t.id});continue}
       const o={op:'edit',id:t.id},am=amounts(s),tail=s.split(/改成|改为|换成|改到|应该是|是/).pop();
       if(am.length)o.amount=am.at(-1).v;
@@ -461,7 +467,9 @@ function localParse(raw,ctx){
       const b=bl[0].o;ops.push({op:'add',type:'e',amount:amt??b.a/100,cat:b.cat,note:b.name,acc:own||defAcc||b.acc||carry||'',date});if(own)carry=own;continue;
     }
     if(amt===null){
-      if(own&&!note(s)){const p=ops.at(-1);if(p?.op==='add'&&!p.own){p.acc=own;p.own=true}carry=own;continue}
+      // “工资到账8000，进招行卡”：后半句只说了钱进哪个账户
+      const into=/^(都|钱|是|就|直接|要)*(打|存|转|放|划)?(进|到|入|在|进到|进了|到了|入了)[\uE000-\uE0ff](里面|里|上|了|的)*$/.test(s.trim());
+      if(own&&(into||!note(s))){const p=ops.at(-1);if(into&&p?.op==='add'&&p.type==='t'){if(!p.to&&p.acc!==own)p.to=own;carry=own;continue}if(p?.op==='add'&&!p.own){p.acc=own;p.own=true}carry=own;continue}
       const n=note(s);const p=ops.at(-1);
       if(p?.op==='add'&&n&&!p.note){p.note=n;if(p.type==='e')p.cat=cat(n,n,'e');continue}
       if(own)carry=own;
@@ -490,7 +498,7 @@ function localParse(raw,ctx){
     // 收入
     const inc=/工资|薪水|奖金|收入|收了|收到|收款|入账|到账|赚了|报销(了|到|下来|款)|退款|退了|退回|接(了)?.{0,3}(顺风车|单)|打给我|转给我/.test(s)&&!/收到货|收费/.test(s);
     if(inc){const ic=ICAT.find(([,re])=>re.test(s))?.[0]||'其他收入',u=byUse(s);
-      let n=note(s);if(!n||n.length>10)n=ic;const id=own||u?.id||defAcc||'';ops.push({op:'add',type:'i',amount:amt,cat:ic,note:n,acc:id,own:!!own,date});if(own)carry=own;continue}
+      let n=note(s).replace(/(\s|到账|入账|存进|存到|打到|进|到|存)+$/,'');if(!n||n.length>10)n=ic;const id=own||u?.id||defAcc||'';ops.push({op:'add',type:'i',amount:amt,cat:ic,note:n,acc:id,own:!!own,date});if(own)carry=own;continue}
     // 花销
     const u=byUse(s),n=note(s);
     const id=own||(u?u.id:'')||(/信用卡|刷卡/.test(s)?daily()?.id||'':'')||defAcc||carry||'';
